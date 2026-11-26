@@ -413,6 +413,17 @@ export const useAIStore = defineStore('ai', () => {
   function toggleOpen(forceState?: boolean) {
     const next = typeof forceState === 'boolean' ? forceState : !open.value
     if (next && !_ensureUsageConsent()) return
+    _setPanelOpen(next)
+  }
+
+  function openPanelForOnboarding() {
+    if (!usageAccount.user || usageNoticeOpen.value) return false
+    _setPanelOpen(true)
+    return true
+  }
+
+  // Opening the panel for a tour does not send a request or accept the notice.
+  function _setPanelOpen(next: boolean) {
     open.value = next
 
     if (!next) {
@@ -2127,7 +2138,7 @@ ${reply || _reportIntentReply(payload)}
     queuedMessages, queueNotice, taskLogs, activityItems, skillTuneConfirmation,
     panelWidth, autoCollapsedSidebar,
     inputText, attachedFile, attachedFiles, activeShortcut, shortcuts, inputPlaceholder,
-    toggleOpen, restoreState, maxPanelWidth, setPanelWidth,
+    toggleOpen, openPanelForOnboarding, restoreState, maxPanelWidth, setPanelWidth,
     newConversation, send, stopCurrentResponse, quickSend, sendShortcut, runTaskAction, applyScenarioPackage,
     setShortcut, shortcutQuery, attachFile, clearFile,
     seedDemoReportCards, openReportArtifact,

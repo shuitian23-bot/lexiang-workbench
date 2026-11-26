@@ -15,6 +15,7 @@
       description="按原型链路整理权限申请、审批、角色、用户、组织、数据源、功能和删除备份能力，供 POC 演示真实串联。"
     >
       <template #actions>
+        <button type="button" class="ghost-btn" @click="activeModule = 'apply'; requestOnboardingGuide('permission')">申请指引</button>
         <div v-if="fullPocManagement" class="demo-reset-menu" :class="{ open: demoIdentityMenuOpen }">
           <button type="button" class="ghost-btn demo-reset-trigger" @click="demoIdentityMenuOpen = !demoIdentityMenuOpen">
             重置演示：{{ currentDemoIdentity.label }}
@@ -35,6 +36,7 @@
       </template>
     </ContentPageHeader>
 
+    <PermissionOnboarding :stage="currentStep" :request-type="form.type" :demo-identity="demoIdentityKey" :enabled="!standaloneApproval && activeModule === 'apply'" />
     <p v-if="permissionLabEnabled && !standaloneApproval && labLoadError" role="alert">{{ labLoadError }}</p>
     <div v-if="!standaloneApproval" class="permission-layout">
       <aside class="permission-module-rail" aria-label="权限管理菜单">
@@ -2285,6 +2287,8 @@ import { labApi } from '@/services/permissionLab'
 import { pocLocalStorage, pocStorageEventKey } from '@/services/pocStorage'
 import { APPROVAL_MAIL_ROWS_KEY, checkMailReviewAccess, ensureMailReviewGrant, readApprovalMailRows, saveApprovalMailRow } from '@/services/approvalMailReview'
 import { applicantProgressQuery } from '@/services/applicationProgress'
+import PermissionOnboarding from '@/components/onboarding/PermissionOnboarding.vue'
+import { requestOnboardingGuide } from '@/composables/useWorkbenchOnboarding'
 
 const props = defineProps({ standaloneApproval: { type: Boolean, default: false } })
 const approvalSubmitting = ref(false)

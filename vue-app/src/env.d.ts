@@ -42,6 +42,7 @@ declare global {
     toggleDarkMode?: (forceState?: boolean) => void
     goPortalHome?: () => void
     openSkillManagerOverlay?: () => void
+    closeSkillManagerOverlay?: () => void
     openSkillManagerFromUserMenu?: () => void
     openSkillCreatePage?: () => void
     openPermissionManagerPage?: () => void

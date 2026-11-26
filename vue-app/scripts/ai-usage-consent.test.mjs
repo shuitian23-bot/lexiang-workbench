@@ -95,6 +95,27 @@ test('direct send and task actions cannot bypass usage agreement', async () => {
   assert.equal(requests.length, 0)
 })
 
+test('opening AI during onboarding retains the draft and first send still requires consent', async () => {
+  const { ai } = fixture()
+  ai.inputText = 'QA guide draft'
+  ai.attachFile({ name: 'draft.txt', text: 'attachment draft' })
+  assert.equal(ai.openPanelForOnboarding(), true)
+  assert.equal(ai.open, true)
+  assert.equal(ai.usageNoticeOpen, false)
+  assert.equal(ai.messages.length, 0)
+  assert.equal(requests.length, 0)
+  await ai.send('portal.home')
+  assert.equal(ai.usageNoticeOpen, true)
+  assert.equal(ai.openPanelForOnboarding(), false)
+  assert.equal(ai.inputText, 'QA guide draft')
+  assert.equal(ai.attachedFiles.length, 1)
+  assert.equal(ai.messages.length, 0)
+  assert.equal(requests.length, 0)
+  ai.dismissUsageNotice()
+  assert.equal(ai.inputText, 'QA guide draft')
+  assert.equal(ai.attachedFiles.length, 1)
+})
+
 test('accepting a captured request keeps a newer draft and a task action resumes once', async () => {
   const { ai } = fixture()
   await ai.runTaskAction({ type: 'report', label: 'QA report' }, 'portal.home')
