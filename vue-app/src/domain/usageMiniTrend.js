@@ -6,6 +6,9 @@
  * @typedef {{ hasData: boolean, min: number|null, max: number|null, series: UsageMiniTrendSeries[] }} UsageMiniTrend
  */
 
+const PLOT_PADDING = 10
+const DEFAULT_WIDTH = 260
+
 /** @param {number} value */
 const coordinate = value => value.toFixed(2)
 
@@ -36,12 +39,13 @@ function smoothLinePath(points) {
 }
 
 /**
- * Pure SVG geometry on a shared 260×82 canvas. Missing values split runs and
+ * Pure SVG geometry on a width-aware canvas. Missing values split runs and
  * keep their date positions; no source value is filled or aggregated.
  * @param {ReadonlyArray<UsageMiniTrendInput>} [seriesWithValues]
+ * @param {number} [width]
  * @returns {UsageMiniTrend}
  */
-export function getUsageMiniTrend(seriesWithValues = []) {
+export function getUsageMiniTrend(seriesWithValues = [], width = DEFAULT_WIDTH) {
   /** @type {number[]} */
   const values = []
   for (const entry of seriesWithValues) {
@@ -78,7 +82,7 @@ export function getUsageMiniTrend(seriesWithValues = []) {
     }
     entry.values.forEach((value, index) => {
       if (typeof value !== 'number' || !Number.isFinite(value)) { flush(); return }
-      points.push({ index, value, x: length <= 1 ? 130 : 10 + 240 * index / (length - 1), y: y(value) })
+      points.push({ index, value, x: length <= 1 ? width / 2 : PLOT_PADDING + (width - PLOT_PADDING * 2) * index / (length - 1), y: y(value) })
     })
     flush()
     return { key: entry.key, label: entry.label, segments, markers }
@@ -86,13 +90,13 @@ export function getUsageMiniTrend(seriesWithValues = []) {
   return { hasData: true, min, max, series }
 }
 
-/** Nearest date on the existing 10..250 plot axis; exact ties select the next date.
- * @param {unknown} viewBoxX @param {unknown} length @returns {number|null}
+/** Nearest date on the plot axis; exact ties select the next date.
+ * @param {unknown} viewBoxX @param {unknown} length @param {number} [width] @returns {number|null}
  */
-export function getUsageMiniTrendIndex(viewBoxX, length) {
+export function getUsageMiniTrendIndex(viewBoxX, length, width = DEFAULT_WIDTH) {
   if (typeof viewBoxX !== 'number' || !Number.isFinite(viewBoxX)
     || typeof length !== 'number' || !Number.isInteger(length) || length <= 0) return null
-  return length === 1 ? 0 : Math.max(0, Math.min(length - 1, Math.round((viewBoxX - 10) / 240 * (length - 1))))
+  return length === 1 ? 0 : Math.max(0, Math.min(length - 1, Math.round((viewBoxX - PLOT_PADDING) / (width - PLOT_PADDING * 2) * (length - 1))))
 }
 
 /** Format real hover values without abbreviations or replacing missing values.

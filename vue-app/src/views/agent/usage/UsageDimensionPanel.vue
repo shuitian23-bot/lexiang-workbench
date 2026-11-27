@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import FilterField from '@/components/content/FilterField.vue'
+import FilterSelect from '@/components/content/FilterSelect.vue'
 import DataTable from '@/components/content/DataTable.vue'
 import ListSurface from '@/components/content/ListSurface.vue'
 import Pagination from '@/components/content/Pagination.vue'
@@ -50,10 +51,10 @@ watch(() => [props.module, props.search, props.dimension, props.analysis.startDa
 
 <template>
   <section class="usage-dimension" :aria-label="creators ? '创建人明细' : 'Skill明细'">
-    <div class="usage-dimension-filter usage-analysis-surface">
-      <FilterField :label="creators ? '搜索创建人' : '搜索Skill'"><input v-model="keyword" type="search" :placeholder="creators ? '创建人名称 / ID' : '名称 / ID / 创建人'" /></FilterField>
-      <FilterField label="业务模块"><select v-model="selectedModule"><option value="all">全部模块</option><option v-for="item in USAGE_MODULES" :key="item" :value="item">{{ item }}</option></select></FilterField>
-      <button type="button" class="btn btn-secondary" @click="reset">重置</button>
+    <div data-filter-layout class="usage-dimension-filter usage-analysis-surface standard-filter-surface">
+      <FilterField data-filter-condition layout="placeholder" :label="creators ? '搜索创建人' : '搜索Skill'"><input v-model="keyword" type="search" :placeholder="creators ? '创建人名称 / ID' : '名称 / ID / 创建人'" /></FilterField>
+      <FilterField data-filter-condition layout="placeholder" label="业务模块"><FilterSelect v-model="selectedModule" label="业务模块"><option value="all">全部</option><option v-for="item in USAGE_MODULES" :key="item" :value="item">{{ item }}</option></FilterSelect></FilterField>
+      <div data-filter-actions><button type="button" class="btn btn-secondary" @click="reset">重置</button></div>
     </div>
     <p class="usage-dimension-hint">{{ creators ? '按创建人旗下Skill的使用贡献聚合，非创建人本人使用。创建总量为截至所选截止日、当前模块内线上开启的样例Skill（含未调用）；被调用Skill数按所选周期去重，Skill调用率=被调用Skill数÷创建总量。' : '' }}明细与详情均随当前日期、模块与搜索联动。使用人数按账号跨Skill去重，不能直接相加。运行成功≠业务解决。</p>
     <ListSurface>

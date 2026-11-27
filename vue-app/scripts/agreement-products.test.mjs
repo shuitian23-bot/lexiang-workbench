@@ -53,12 +53,12 @@ test('agreement product query rejects either reversed range and paginates', asyn
   assert.deepEqual(page.items.map(row => row.projectNo), ['LP20260918', 'LP20260806', 'LP20260722'])
 })
 
-test('agreement product page follows 1109 filter and local-action contracts', async () => {
+test('agreement product page follows 1124 filter and local-action contracts', async () => {
   const view = await readFile(viewUrl, 'utf8')
 
   assert.equal((view.match(/<ContentPageHeader\b/g) || []).length, 1)
   assert.ok((view.match(/<FilterField\s+layout="placeholder"/g) || []).length >= 5)
-  assert.match(view, /<option value="全部">产品状态 - 全部<\/option>/)
+  assert.match(view, /<FilterSelect[^>]+label="产品状态">\s*<option value="全部">全部<\/option>/)
   assert.match(view, />发布时间开始<\/span>/)
   assert.match(view, />发布时间结束<\/span>/)
   assert.match(view, />过期开始日期<\/span>/)

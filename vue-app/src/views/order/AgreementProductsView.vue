@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import FilterSelect from '@/components/content/FilterSelect.vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ContentPageHeader from '@/components/content/ContentPageHeader.vue'
@@ -123,42 +124,44 @@ onMounted(() => appStore.ensureStaticTab(PAGE_ID))
     <div class="sales-demo-notice" role="note">当前为本地演示协议产品；查询和代客下单不会写入业务系统。</div>
 
     <div class="agreement-products-workspace">
-      <form class="sales-filter-grid" aria-label="协议产品查询" @submit.prevent="applyFilters">
-        <FilterField layout="placeholder" label="立项编号">
+      <form data-filter-layout class="sales-filter-grid standard-filter-controls" aria-label="协议产品查询" @submit.prevent="applyFilters">
+        <FilterField layout="placeholder" label="立项编号" data-filter-condition>
           <input v-model="draftFilters.projectNo" type="search" placeholder="立项编号" autocomplete="off" />
         </FilterField>
-        <FilterField layout="placeholder" label="产品状态">
-          <select v-model="draftFilters.productStatus" aria-label="产品状态">
-            <option value="全部">产品状态 - 全部</option>
-            <option value="在售">产品状态 - 在售</option>
-            <option value="缺货下架">产品状态 - 缺货下架</option>
-            <option value="即将过期">产品状态 - 即将过期</option>
-            <option value="待追加">产品状态 - 待追加</option>
-            <option value="已下单">产品状态 - 已下单</option>
-          </select>
+        <FilterField layout="placeholder" label="产品状态" data-filter-condition>
+          <FilterSelect v-model="draftFilters.productStatus" label="产品状态">
+            <option value="全部">全部</option>
+            <option value="在售">在售</option>
+            <option value="缺货下架">缺货下架</option>
+            <option value="即将过期">即将过期</option>
+            <option value="待追加">待追加</option>
+            <option value="已下单">已下单</option>
+          </FilterSelect>
         </FilterField>
-        <FilterField layout="placeholder" label="名称查询" class="agreement-product-filter__name">
+        <FilterField layout="placeholder" label="名称查询" data-filter-condition data-filter-span="2" class="agreement-product-filter__name">
           <input v-model="draftFilters.name" type="search" placeholder="客户名称 / 产品名称 / 产品编号 / 配置信息" autocomplete="off" />
         </FilterField>
-        <FilterField layout="placeholder" label="发布时间" group class="sales-filter-grid__range">
-          <div class="sales-date-range" role="group" aria-label="发布时间">
+        <FilterField layout="placeholder" label="发布时间" data-filter-condition data-filter-span="2" group class="sales-filter-grid__range">
+          <span v-if="draftFilters.publishedStart || draftFilters.publishedEnd" class="sales-range-caption" aria-hidden="true">发布时间</span>
+          <div class="sales-date-range">
             <span class="filter-date-control" :class="{ 'is-empty': !draftFilters.publishedStart }"><input v-model="draftFilters.publishedStart" type="date" aria-label="发布时间开始" :aria-invalid="Boolean(publishedDateError)" :aria-describedby="publishedDateError ? 'agreement-products-published-date-error' : undefined" /><span v-if="!draftFilters.publishedStart" class="filter-date-placeholder" aria-hidden="true">发布时间开始</span></span>
             <span aria-hidden="true">至</span>
             <span class="filter-date-control" :class="{ 'is-empty': !draftFilters.publishedEnd }"><input v-model="draftFilters.publishedEnd" type="date" aria-label="发布时间结束" :aria-invalid="Boolean(publishedDateError)" :aria-describedby="publishedDateError ? 'agreement-products-published-date-error' : undefined" /><span v-if="!draftFilters.publishedEnd" class="filter-date-placeholder" aria-hidden="true">发布时间结束</span></span>
           </div>
           <p v-if="publishedDateError" id="agreement-products-published-date-error" class="sales-filter-error" role="alert">{{ publishedDateError }}</p>
         </FilterField>
-        <FilterField layout="placeholder" label="过期时间" group class="sales-filter-grid__range">
-          <div class="sales-date-range" role="group" aria-label="过期时间">
+        <FilterField layout="placeholder" label="过期时间" data-filter-condition data-filter-span="2" group class="sales-filter-grid__range">
+          <span v-if="draftFilters.expiresStart || draftFilters.expiresEnd" class="sales-range-caption" aria-hidden="true">过期时间</span>
+          <div class="sales-date-range">
             <span class="filter-date-control" :class="{ 'is-empty': !draftFilters.expiresStart }"><input v-model="draftFilters.expiresStart" type="date" aria-label="过期开始日期" :aria-invalid="Boolean(expiresDateError)" :aria-describedby="expiresDateError ? 'agreement-products-expires-date-error' : undefined" /><span v-if="!draftFilters.expiresStart" class="filter-date-placeholder" aria-hidden="true">过期开始日期</span></span>
             <span aria-hidden="true">至</span>
             <span class="filter-date-control" :class="{ 'is-empty': !draftFilters.expiresEnd }"><input v-model="draftFilters.expiresEnd" type="date" aria-label="过期结束日期" :aria-invalid="Boolean(expiresDateError)" :aria-describedby="expiresDateError ? 'agreement-products-expires-date-error' : undefined" /><span v-if="!draftFilters.expiresEnd" class="filter-date-placeholder" aria-hidden="true">过期结束日期</span></span>
           </div>
           <p v-if="expiresDateError" id="agreement-products-expires-date-error" class="sales-filter-error" role="alert">{{ expiresDateError }}</p>
         </FilterField>
-        <div class="sales-filter-actions">
-          <button class="btn btn-primary" type="submit">查询</button>
+        <div data-filter-actions class="sales-filter-actions">
           <button class="btn btn-secondary" type="button" @click="resetFilters">重置</button>
+          <button class="btn btn-primary" type="submit">查询</button>
         </div>
       </form>
 
@@ -183,20 +186,35 @@ onMounted(() => appStore.ensureStaticTab(PAGE_ID))
 .agreement-products-page { display: grid; gap: var(--space-4, 16px); min-width: 0; overflow-x: clip; }
 .agreement-products-workspace { display: grid; gap: var(--space-3, 12px); min-width: 0; }
 .sales-demo-notice { padding: var(--space-3, 12px) var(--space-4, 16px); border: 1px solid var(--color-primary-border); border-radius: var(--radius-md); background: var(--color-primary-subtle); color: var(--color-text-secondary); }
-.sales-filter-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3, 12px); align-items: start; min-width: 0; }
+.sales-filter-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3, 12px);
+  align-items: start;
+  min-width: 0;
+  padding: var(--space-4, 16px);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
 .sales-filter-grid__range { min-width: 0; }
+.sales-range-caption { margin-bottom: var(--space-1, 4px); color: var(--color-text-secondary); }
 .sales-date-range { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: var(--space-2, 8px); align-items: center; min-width: 0; }
 .filter-date-control { position: relative; display: block; min-width: 0; }
 .filter-date-control input { width: 100%; }
 .filter-date-placeholder { position: absolute; top: 50%; left: var(--space-3, 12px); transform: translateY(-50%); color: var(--color-text-tertiary); font-size: var(--text-sm, 13px); pointer-events: none; }
 .filter-date-control.is-empty:not(:focus-within) input::-webkit-datetime-edit { opacity: 0; }
 .filter-date-control:focus-within .filter-date-placeholder { display: none; }
-.sales-filter-actions { display: flex; gap: var(--space-2, 8px); align-items: center; }
+.sales-filter-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--space-2, 8px); align-items: center; }
 .sales-filter-actions .btn { min-height: var(--control-height-md, 36px); }
 .sales-filter-error { grid-column: 1 / -1; margin: 0; color: var(--color-danger); font-size: var(--text-xs, 12px); }
 .sales-result-count { margin-left: var(--space-2, 8px); color: var(--color-text-tertiary); font-weight: 400; }
 .agreement-products-page :deep([data-column='customer']) strong,
 .agreement-products-page :deep([data-column='productName']) strong { display: block; }
-@container (min-width: 720px) { .sales-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sales-filter-grid__range { grid-column: span 2; } }
+@container (min-width: 720px) {
+  .sales-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sales-filter-grid__range { grid-column: span 2; }
+  .sales-filter-actions { justify-content: flex-end; }
+}
 @container (min-width: 1040px) { .sales-filter-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } .agreement-product-filter__name { grid-column: span 2; } }
 </style>

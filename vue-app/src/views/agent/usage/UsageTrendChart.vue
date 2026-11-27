@@ -41,26 +41,32 @@ function render() {
         : [props.rows.map(row => getUsageTrendValue(row.successRate) * 100), props.rows.map(row => getUsageTrendValue(row.likeRate) * 100)]
   const qualityMode = props.mode === 'quality' || props.valueFormat === 'percent'
   const option: EChartsOption = {
-    animationDuration: 200,
-    color: [token('--chart-1') || color, token('--chart-2') || token('--color-info') || color],
+    animation: !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    animationDuration: 720,
+    animationEasing: 'cubicOut',
+    color: [token('--chart-1') || color, token('--chart-3') || token('--color-success') || color],
     textStyle: { fontFamily: styles.fontFamily, fontSize: Number.parseFloat(styles.fontSize), color: muted },
     tooltip: qualityMode
       ? { trigger: 'axis', confine: true, valueFormatter: value => typeof value === 'number' ? `${value.toFixed(1)}%` : '未计算' }
       : { trigger: 'axis', confine: true, ...(props.valueFormat === 'decimal' ? { valueFormatter: (value: unknown) => typeof value === 'number' ? value.toFixed(2) : '未提供' } : {}) },
-    legend: { ...(props.legendBottom ? { bottom: 0, left: 'center' } : { top: 0, right: 0 }), itemWidth: unit, itemHeight: unit / 2, textStyle: { color: muted } },
-    grid: { left: unit / 2, right: unit, top: props.legendBottom ? unit : unit * 2.5, bottom: props.legendBottom ? unit * 2.5 : unit / 2, containLabel: true },
+    legend: {
+      ...(props.legendBottom ? { bottom: 6, left: 'center' } : { top: 0, right: 0 }),
+      itemWidth: 18, itemHeight: 8, itemGap: 16, padding: [8, 0, 0, 0],
+      textStyle: { color: muted, fontSize: 10, lineHeight: 14 }
+    },
+    grid: { left: unit / 2, right: unit, top: props.legendBottom ? unit : unit * 2.5, bottom: props.legendBottom ? 54 : unit / 2, containLabel: true },
     xAxis: {
       type: 'category',
       boundaryGap: false,
       data: props.rows.map(row => row.date),
-      axisLine: { lineStyle: { color: token('--color-border') || muted } },
+      axisLine: { lineStyle: { color: token('--chart-axis') || muted } },
       axisTick: { show: false },
       axisLabel: { color: muted, hideOverlap: true, formatter: (value: string) => value.slice(5) }
     },
     yAxis: {
       type: 'value', minInterval: props.valueFormat === 'decimal' ? undefined : 1, min: qualityMode ? 0 : undefined, max: qualityMode ? 100 : undefined,
       axisLabel: { color: muted, ...(qualityMode ? { formatter: '{value}%' } : {}) },
-      splitLine: { lineStyle: { color: token('--color-border-subtle') || muted, type: 'dashed' } }
+      splitLine: { lineStyle: { color: token('--chart-grid') || muted, type: 'dashed' } }
     },
     series: names.map((name, index) => ({ name, type: 'line', data: values[index], smooth: true, smoothMonotone: 'x', connectNulls: false, showSymbol: props.area || props.rows.length <= 7, symbolSize: props.area ? 4 : 5, lineStyle: { width: props.area ? 1.5 : 2 }, ...(props.area ? { areaStyle: { opacity: 0.08 } } : {}) }))
   }

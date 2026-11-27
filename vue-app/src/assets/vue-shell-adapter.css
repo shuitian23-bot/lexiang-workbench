@@ -100,3 +100,184 @@ html[data-product="leaibot"] .ai-report-artifact-list {
   gap: 10px;
   margin-top: 10px;
 }
+
+/* The workbench content container excludes the sidebar and AI assistant. */
+html[data-product="leaibot"] .page-content :is([data-filter-layout]:not(:has(> [data-filter-grid])), [data-filter-layout] > [data-filter-grid]) {
+  display: grid !important;
+  grid-template-columns: repeat(var(--filter-layout-columns, 1), minmax(0, 1fr)) !important;
+  align-items: start !important;
+  gap: var(--space-3, 12px) !important;
+  min-width: 0;
+}
+@container workbench-content (min-width: 720px) {
+  [data-filter-layout] {
+    --filter-layout-columns: 2;
+    --filter-range-span: 2;
+  }
+}
+@container workbench-content (min-width: 1040px) {
+  [data-filter-layout] { --filter-layout-columns: 4; }
+}
+
+html[data-product="leaibot"] .page-content [data-filter-layout] [data-filter-condition] {
+  grid-column: span 1 !important;
+  min-width: 0;
+}
+html[data-product="leaibot"] .page-content [data-filter-layout] [data-filter-condition][data-filter-span="2"] {
+  grid-column: span var(--filter-range-span, 1) !important;
+}
+html[data-product="leaibot"] .page-content [data-filter-layout] [data-filter-field-group]:not([style*="display: none"]) {
+  display: contents !important;
+}
+
+html[data-product="leaibot"] .page-content [data-filter-layout] [data-filter-actions] {
+  display: flex;
+  grid-column: 1 / -1 !important;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2, 8px);
+  min-width: 0;
+}
+
+@container workbench-content (min-width: 1040px) {
+  html[data-product="leaibot"] .page-content [data-filter-layout][data-filter-inline-actions] > [data-filter-actions] {
+    grid-column: -2 / -1 !important;
+  }
+}
+
+[data-filter-layout] > [data-filter-grid] ~ [data-filter-actions] { margin-block-start: var(--space-3, 12px); }
+[data-filter-layout] [data-filter-note] { grid-column: 1 / -1; }
+[data-filter-layout] [data-filter-actions] > [data-filter-note] { margin-inline-end: auto; }
+
+html[data-product="leaibot"] .page-content [data-filter-layout] :is(
+  [data-filter-condition]:is(select, input:not([type="checkbox"], [type="radio"])),
+  [data-filter-condition] :is(select, input:not([type="checkbox"], [type="radio"]))
+),
+html[data-product="leaibot"] .page-content [data-filter-layout] [data-filter-actions] button {
+  box-sizing: border-box;
+  height: var(--control-height-md, 36px) !important;
+  min-height: var(--control-height-md, 36px) !important;
+  border-radius: var(--radius-md, 8px) !important;
+  font-size: var(--text-sm, 13px);
+}
+html[data-product="leaibot"] .page-content [data-filter-layout] :is(
+  [data-filter-condition]:is(select, input:not([type="checkbox"], [type="radio"])),
+  [data-filter-condition] :is(select, input:not([type="checkbox"], [type="radio"]))
+) {
+  min-width: 0;
+  width: 100%;
+}
+html[data-product="leaibot"] .page-content [data-filter-layout] :is(
+  [data-filter-condition]:is(select, input:not([type="checkbox"], [type="radio"])),
+  [data-filter-condition] :is(select, input:not([type="checkbox"], [type="radio"]))
+):not(:disabled, [aria-invalid="true"]) {
+  background-color: var(--color-surface) !important;
+}
+
+html[data-product="leaibot"] .page-content [data-filter-layout] [data-filter-actions] [data-filter-toggle] {
+  padding-inline: var(--space-3, 12px);
+  border: 1px solid var(--color-primary-border);
+  background: var(--color-primary-subtle);
+  color: var(--color-primary-hover);
+  font-weight: 600;
+  white-space: nowrap;
+}
+[data-filter-layout] [data-filter-toggle]:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+[data-filter-layout].standard-filter-surface,
+[data-filter-layout] .standard-filter-surface {
+  padding: var(--space-4, 16px);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg, 12px);
+  background: var(--color-surface);
+}
+[data-filter-layout] .filter-label-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+[data-filter-layout] .filter-date-control { position: relative; display: block; min-width: 0; }
+[data-filter-layout] .filter-date-placeholder {
+  position: absolute;
+  inset-inline: var(--space-3, 12px) var(--space-8, 32px);
+  top: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transform: translateY(-50%);
+  color: var(--color-text-tertiary);
+  font-size: var(--text-sm, 13px);
+  pointer-events: none;
+}
+[data-filter-layout] .filter-date-control.is-empty:not(:focus-within) input::-webkit-datetime-edit { opacity: 0; }
+[data-filter-layout] .filter-date-control:focus-within .filter-date-placeholder { display: none; }
+
+/* The legacy pages keep their existing date controls, selectors and actions. */
+html[data-product="leaibot"] :is(.geo-overview-native, .geo-conversion-native) .geo-filter-row,
+html[data-product="leaibot"] .employee-overview-native .employee-filter-row {
+  gap: var(--space-3, 12px) !important;
+  flex-wrap: wrap;
+}
+
+html[data-product="leaibot"] .employee-overview-native .card-header:has(> .employee-filter-row) {
+  flex-wrap: wrap;
+}
+
+html[data-product="leaibot"] .employee-overview-native .employee-filter-row {
+  flex-basis: 100%;
+  min-width: 0;
+}
+
+html[data-product="leaibot"] .employee-cert-native .employee-cert-filter-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3, 12px);
+}
+
+html[data-product="leaibot"] .employee-cert-native .employee-cert-filter-grid > button {
+  justify-self: end;
+  grid-column-end: -1;
+}
+
+html[data-product="leaibot"] :is(.geo-overview-native, .geo-conversion-native) .geo-filter-row > :is(input, select),
+html[data-product="leaibot"] .employee-overview-native .employee-filter-row > :is(input, select),
+html[data-product="leaibot"] .employee-cert-native .employee-cert-filter-grid > :is(input, select) {
+  box-sizing: border-box;
+  height: var(--control-height-md, 36px);
+  max-width: 100%;
+  padding-inline: var(--space-3, 12px);
+  border-radius: var(--radius-md, 8px);
+  background-color: var(--color-surface) !important;
+  font-size: var(--text-sm, 13px);
+}
+
+html[data-product="leaibot"] :is(.geo-overview-native, .geo-conversion-native) .geo-filter-row > :is(input, select) {
+  height: var(--control-height-md, 36px) !important;
+  border-radius: var(--radius-md, 8px) !important;
+  font-size: var(--text-sm, 13px) !important;
+}
+
+html[data-product="leaibot"] .employee-overview-native .employee-filter-row > button {
+  min-height: var(--control-height-md, 36px);
+  margin-inline-start: auto;
+}
+
+@container workbench-content (width < 1040px) {
+  html[data-product="leaibot"] .employee-cert-native .employee-cert-filter-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container workbench-content (width < 720px) {
+  html[data-product="leaibot"] .employee-cert-native .employee-cert-filter-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

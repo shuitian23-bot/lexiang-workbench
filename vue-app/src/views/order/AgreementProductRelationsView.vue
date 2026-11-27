@@ -84,13 +84,13 @@ onMounted(() => appStore.ensureStaticTab(PAGE_ID))
     <div class="sales-demo-notice" role="note">当前为离线演示数据。确认绑定只更新本页状态，不会写入业务系统。</div>
 
     <div class="agreement-relations-workspace">
-      <form class="agreement-relations-filter" aria-label="协议产品关系查询" @submit.prevent="applyQuery">
-        <FilterField layout="placeholder" label="协议或产品查询">
+      <form data-filter-layout class="agreement-relations-filter standard-filter-controls standard-filter-surface" aria-label="协议产品关系查询" @submit.prevent="applyQuery">
+        <FilterField layout="placeholder" label="协议或产品查询" data-filter-condition>
           <input v-model="queryDraft" type="search" placeholder="协议编号、协议名称、产品标识或产品名称" autocomplete="off" />
         </FilterField>
-        <div class="sales-filter-actions">
-          <button class="btn btn-primary" type="submit">查询</button>
+        <div data-filter-actions class="sales-filter-actions">
           <button class="btn btn-secondary" type="button" @click="resetQuery">重置</button>
+          <button class="btn btn-primary" type="submit">查询</button>
         </div>
       </form>
 

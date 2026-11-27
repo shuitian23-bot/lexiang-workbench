@@ -6,6 +6,7 @@ import ContentTabs from '@/components/content/ContentTabs.vue'
 import DataTable from '@/components/content/DataTable.vue'
 import FeedbackState from '@/components/content/FeedbackState.vue'
 import FilterField from '@/components/content/FilterField.vue'
+import FilterSelect from '@/components/content/FilterSelect.vue'
 import ListSurface from '@/components/content/ListSurface.vue'
 import Pagination from '@/components/content/Pagination.vue'
 import StatusTag from '@/components/content/StatusTag.vue'
@@ -161,28 +162,28 @@ useDialogFocusManager(pageRoot, '.customer-order-dialog', '.customer-order-dialo
     <div class="sales-demo-notice" role="note">当前为离线演示数据。下载合同、支付提醒和查看详情仅用于交互预览。</div>
 
     <div class="customer-orders-workspace">
-      <form class="sales-filter-grid" aria-label="客户订单查询" @submit.prevent="applyFilters">
-        <FilterField layout="placeholder" label="编号查询">
+      <form data-filter-layout data-filter-inline-actions class="sales-filter-grid standard-filter-controls standard-filter-surface" aria-label="客户订单查询" @submit.prevent="applyFilters">
+        <FilterField layout="placeholder" label="编号查询" data-filter-condition>
           <input v-model="draftFilters.number" type="search" placeholder="采购单编号 / PO号" autocomplete="off" />
         </FilterField>
-        <FilterField layout="placeholder" label="名称查询">
+        <FilterField layout="placeholder" label="名称查询" data-filter-condition>
           <input v-model="draftFilters.name" type="search" placeholder="客户名称 / SI名称" autocomplete="off" />
         </FilterField>
-        <FilterField layout="placeholder" label="核销状态">
-          <select v-model="draftFilters.verificationStatus" aria-label="核销状态">
-            <option value="全部">核销状态 - 全部</option>
-            <option value="未核销">核销状态 - 未核销</option>
-            <option value="已核销">核销状态 - 已核销</option>
-          </select>
+        <FilterField layout="placeholder" label="核销状态" data-filter-condition>
+          <FilterSelect v-model="draftFilters.verificationStatus" label="核销状态">
+            <option value="全部">全部</option>
+            <option value="未核销">未核销</option>
+            <option value="已核销">已核销</option>
+          </FilterSelect>
         </FilterField>
-        <FilterField layout="placeholder" label="订单类型">
-          <select v-model="draftFilters.orderType" aria-label="订单类型">
-            <option value="全部">订单类型 - 全部</option>
-            <option value="协议产品">订单类型 - 协议产品</option>
-            <option value="普通产品">订单类型 - 普通产品</option>
-          </select>
+        <FilterField layout="placeholder" label="订单类型" data-filter-condition>
+          <FilterSelect v-model="draftFilters.orderType" label="订单类型">
+            <option value="全部">全部</option>
+            <option value="协议产品">协议产品</option>
+            <option value="普通产品">普通产品</option>
+          </FilterSelect>
         </FilterField>
-        <FilterField layout="placeholder" label="下单时间" group class="sales-filter-grid__range">
+        <FilterField layout="placeholder" label="下单时间" data-filter-condition data-filter-span="2" group class="sales-filter-grid__range">
           <div class="sales-date-range" role="group" aria-label="下单时间">
             <span class="filter-date-control" :class="{ 'is-empty': !draftFilters.orderStart }">
               <input v-model="draftFilters.orderStart" type="date" aria-label="下单开始日期" :aria-invalid="Boolean(result.error)" />
@@ -195,11 +196,11 @@ useDialogFocusManager(pageRoot, '.customer-order-dialog', '.customer-order-dialo
             </span>
           </div>
         </FilterField>
-        <div class="sales-filter-actions">
-          <button class="btn btn-primary" type="submit">查询</button>
+        <div data-filter-actions class="sales-filter-actions">
           <button class="btn btn-secondary" type="button" @click="resetFilters">重置</button>
+          <button class="btn btn-primary" type="submit">查询</button>
         </div>
-        <p v-if="result.error" class="sales-filter-error" role="alert">{{ result.error }}</p>
+        <p data-filter-note v-if="result.error" class="sales-filter-error" role="alert">{{ result.error }}</p>
       </form>
 
       <ListSurface :state="result.error ? 'error' : result.total ? 'data' : 'empty'">

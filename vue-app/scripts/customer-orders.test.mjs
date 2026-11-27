@@ -87,13 +87,13 @@ test('customer order query rejects reversed dates and paginates valid results', 
   assert.deepEqual(page.items.map(row => row.no), ['B2026102506184001X', 'B2026102405103001X'])
 })
 
-test('customer order page uses 1109 filters and accessible local interactions', async () => {
+test('customer order page uses 1124 filters and accessible local interactions', async () => {
   const view = await readFile(viewUrl, 'utf8')
 
   assert.equal((view.match(/<ContentPageHeader\b/g) || []).length, 1)
   assert.match(view, /<FilterField\s+layout="placeholder"\s+label="编号查询"/)
-  assert.match(view, /<option value="全部">核销状态 - 全部<\/option>/)
-  assert.match(view, /<option value="协议产品">订单类型 - 协议产品<\/option>/)
+  assert.match(view, /<FilterSelect[^>]+label="核销状态">\s*<option value="全部">全部<\/option>/)
+  assert.match(view, /<FilterSelect[^>]+label="订单类型">[\s\S]*?<option value="协议产品">协议产品<\/option>/)
   assert.match(view, /class="filter-date-placeholder"[^>]*>下单开始日期<\/span>/)
   assert.match(view, /class="filter-date-placeholder"[^>]*>下单结束日期<\/span>/)
   assert.match(view, /currentPage\.value = 1/)

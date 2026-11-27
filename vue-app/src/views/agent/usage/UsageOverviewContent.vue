@@ -88,8 +88,9 @@ function openCreator(id: string) { if (props.allowGlobal || id === props.current
 </template>
 
 <style scoped>
-.usage-overview-content { display: grid; gap: var(--space-6, 24px); min-width: 0; }
+.usage-overview-content { display: grid; gap: var(--space-4, 16px); min-width: 0; }
 .usage-overview-section { display: grid; align-content: start; gap: var(--space-4, 16px); min-width: 0; padding: var(--space-4, 16px); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-lg); background: var(--color-surface); }
 .usage-ranking-section { display: grid; gap: var(--space-4, 16px); min-width: 0; }
+.usage-ranking-section > .content-section-header { padding-inline: var(--space-4, 16px); }
 .usage-overview-note { margin: 0; color: var(--color-text-secondary); font-size: var(--text-xs, 12px); line-height: 1.65; }
 </style>
