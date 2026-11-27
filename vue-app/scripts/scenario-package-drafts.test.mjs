@@ -35,7 +35,7 @@ function fixture(reset = true, username = owner.id) {
   owner.permissions = scenarioPmPermissions([...store.selectableSkills, ...store.packages.flatMap(item => item.steps)], ['saved-package', ...store.packages.map(item => item.id)])
   const skills = store.selectableSkills.filter(item => ['employee-certification-insight', 'workplace-segment-operations'].includes(item.id))
   const steps = skills.map((skill, index) => domain.createPinnedScenarioStep(skill, { id: skill.id, predecessorId: index ? skills[index - 1].id : null, task: '分析授权业务对象' }))
-  const draft = { id: 'saved-package', name: '保存中的场景', description: '跨菜单分析业务情况', targetAudience: '业务运营', ownerId: owner.id, steps }
+  const draft = { id: 'saved-package', name: '保存中的场景', description: '跨菜单分析业务情况', englishName: 'test-scenario-package', targetAudience: '业务运营', ownerId: owner.id, steps }
   return { store, hub, app, draft }
 }
 
@@ -336,13 +336,13 @@ test('publishing a newer catalog version cannot revive a disabled pinned version
   assert.equal(store.prepareRunPlan(item.id, owner).status, 'blocked')
 })
 
-test('a previously available approved pin still shows an upgrade warning when a newer version is published', () => {
+test('a newer published Skill blocks the previously approved package until maintenance', () => {
   const { store, hub, published } = publishedFixture()
   const dependency = hub.items.find(skill => skill.name === published.steps[0].skillId)
   dependency.online = 'v9.0.0'
   assert.equal(store.findPackage(published.id).health.status, 'upgrade_required')
   assert.equal(store.findPackage(published.id).publishedSnapshot.steps[0].dependencyState, 'update_available')
-  assert.equal(store.prepareRunPlan(published.id, owner).status, 'ready')
+  assert.equal(store.prepareRunPlan(published.id, owner).status, 'blocked')
 })
 
 test('dependency recovery never clears expired pins, missing skills or changed version warnings', () => {

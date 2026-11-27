@@ -2,7 +2,9 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import SectionHeader from '@/components/content/SectionHeader.vue'
 import type { ScenarioSimulationReport } from '@/domain/scenarioPackageTesting.js'
-import { resolveScenarioChain } from '@/domain/scenarioSkillPackages.js'
+import { getScenarioGraphEdges, getScenarioPredecessorIds, resolveScenarioChain } from '@/domain/scenarioSkillPackages.js'
+import { getScenarioNodeNumbers } from '@/domain/scenarioGraphPresentation.js'
+import { resolveScenarioBranchRoutes } from '@/domain/scenarioBranchDecision.js'
 import type { ScenarioPinnedStep } from '@/stores/scenarioSkillPackages'
 
 const props = defineProps<{
@@ -12,6 +14,8 @@ const props = defineProps<{
   steps?: ScenarioPinnedStep[]
   activeNodeId?: string | null
   running?: boolean
+  nodeProgress?: Record<string, 'waiting' | 'running'>
+  progressLabel?: string
   headingLevel?: 2 | 3
   resultsOnly?: boolean
 }>()
@@ -20,6 +24,7 @@ const emit = defineEmits<{ 'select-node': [id: string] }>()
 type TrialNode = ScenarioSimulationReport['nodes'][number] & { suggestions?: string[] }
 type NodeEntry = { id: string; name: string; step: ScenarioPinnedStep | undefined; node: TrialNode | null }
 
+const nodeNumbers = computed(() => getScenarioNodeNumbers(props.steps || []))
 const internalNodeId = ref('')
 const detailElement = ref<HTMLElement | null>(null)
 const entries = computed<NodeEntry[]>(() => {
@@ -27,7 +32,9 @@ const entries = computed<NodeEntry[]>(() => {
   if (props.steps !== undefined) {
     const byId = new Map(reportNodes.map(node => [node.id, node]))
     const stepsById = new Map(props.steps.map(step => [step.id, step]))
-    return resolveScenarioChain(props.steps).steps.map(orderedStep => {
+    const resolution = resolveScenarioChain(props.steps)
+    const ordered = resolution.ok ? resolution.steps : props.steps
+    return ordered.map(orderedStep => {
       const step = stepsById.get(orderedStep.id)!
       return { id: step.id, name: step.name, step, node: byId.get(step.id) || null }
     })
@@ -48,12 +55,33 @@ const selectedSuggestions = computed(() => {
   return suggestions.length ? suggestions : ['返回编排检查该节点，按报错原因修改后重新试运行。']
 })
 const selectedNotices = computed(() => selectedNode.value?.issues.filter(issue => !selectedErrors.value.includes(issue)) || [])
+const selectedRunInput = computed(() => selectedNode.value?.inputs.find(input => input.source === 'run'))
 const upstreamInputs = computed(() => selectedNode.value?.inputs.filter(input => input.source === 'upstream') || [])
+const selectedUpstream = computed(() => {
+  const steps = props.steps || []
+  const entry = selectedEntry.value
+  if (!entry) return []
+  const routed = props.report && steps.some(step => step.branchDecision)
+    ? resolveScenarioBranchRoutes(steps, props.report.request.matchedBranchKeys || [], props.report.request.activeOptionalStepIds, props.report.request.unknownDecisionIds || [])
+    : null
+  return getScenarioPredecessorIds(steps, entry.id).map(id => {
+    const step = steps.find(item => item.id === id)
+    const node = props.report?.nodes.find(item => item.id === id)
+    const active = !step || step.kind !== 'conditional' || Boolean(props.report?.request.activeOptionalStepIds.includes(id))
+    const unselectedEdge = routed && !routed.activeEdges.some(edge => edge.sourceId === id && edge.targetId === entry.id)
+    return { id, name: step?.name || node?.name || id, state: unselectedEdge ? '该分支未选中，无需等待' : node?.status === 'skipped' || (props.report && !active) ? '本轮跳过，无需等待' : node?.status === 'completed' ? '已完成' : node?.status === 'blocked' ? '上游报错，后续阻断' : '等待完成' }
+  })
+})
 const startsFromConfiguration = computed(() => Boolean(
-  selectedNode.value && selectedNode.value.id === props.report?.nodes[0]?.id
-  && !upstreamInputs.value.length
+  selectedNode.value && !props.report?.request.input.trim() && !selectedUpstream.value.length && !upstreamInputs.value.length
   && selectedNode.value.inputs.some(input => input.source === 'run' && input.value.trim())
 ))
+function relationshipLabel(entry: NodeEntry) {
+  if (!props.steps?.length) return ''
+  const inputs = getScenarioPredecessorIds(props.steps, entry.id).length
+  const outputs = getScenarioGraphEdges(props.steps).filter(edge => edge.sourceId === entry.id).length
+  return [inputs > 1 ? `需调整 · ${inputs} 个上游` : inputs ? '' : '起点', outputs > 1 ? `${outputs} 条分支` : '', entry.step?.branchDecision ? entry.step.branchDecision.mode === 'all-match' ? '全部匹配' : '首个匹配' : ''].filter(Boolean).join(' · ')
+}
 
 watch([() => props.report?.id, () => entries.value.map(entry => entry.id).join('\u0000')], ([reportId], previous) => {
   if (reportId !== previous?.[0] || !entries.value.some(entry => entry.id === internalNodeId.value)) {
@@ -81,7 +109,7 @@ function selectNode(id: string) {
 }
 
 function statusLabel(status: string) {
-  return ({ completed: '本轮无错误', attention: '有提示', blocked: '试运行报错', skipped: '本轮已跳过', pending: '未试运行' } as Record<string, string>)[status] || status
+  return ({ completed: '本轮无错误', attention: '有提示', blocked: '试运行报错', skipped: '本轮已跳过', pending: '未试运行', waiting: '等待模拟执行', running: '正在模拟执行' } as Record<string, string>)[status] || status
 }
 
 function nodeErrors(node: TrialNode) {
@@ -90,6 +118,7 @@ function nodeErrors(node: TrialNode) {
 }
 
 function nodeStatus(entry: NodeEntry) {
+  if (props.running && props.nodeProgress?.[entry.id]) return props.nodeProgress[entry.id]
   return entry.node ? nodeErrors(entry.node).length ? 'blocked' : entry.node.status : 'pending'
 }
 
@@ -129,7 +158,7 @@ function skippedConditionNames(report: ScenarioSimulationReport) {
       <SectionHeader title="节点试运行结果" :heading-level="headingLevel ?? 3">
         <template #meta>
           <span>模拟数据 · 未调用业务接口</span>
-          <span v-if="running" role="status">正在生成本轮结果…</span>
+          <span v-if="running" role="status">{{ progressLabel || '正在生成本轮模拟结果…' }}</span>
           <span v-else-if="report" class="test-report-status" :class="`is-${report.status}`">{{ statusLabel(report.status) }}</span>
           <span v-else>尚未试运行</span>
         </template>
@@ -152,9 +181,9 @@ function skippedConditionNames(report: ScenarioSimulationReport) {
               :aria-current="selectedEntry?.id === entry.id ? 'true' : undefined"
               @click="selectNode(entry.id)"
             >
-              <span class="test-report-node-order">节点 {{ index + 1 }}</span>
+              <span class="test-report-node-order">节点 {{ nodeNumbers[entry.id] || index + 1 }}<template v-if="relationshipLabel(entry)"> · {{ relationshipLabel(entry) }}</template></span>
               <strong>{{ entry.name || '未命名节点' }}</strong>
-              <span v-if="!resultsOnly" class="test-report-version">固定版本：{{ pinnedVersion(entry) }}</span>
+              <span v-if="!resultsOnly" class="test-report-version">试运行版本：{{ pinnedVersion(entry) }}</span>
               <span class="test-report-status" :class="`is-${nodeStatus(entry)}`">{{ statusLabel(nodeStatus(entry)) }}</span>
             </button>
           </li>
@@ -178,11 +207,15 @@ function skippedConditionNames(report: ScenarioSimulationReport) {
 
         <section class="test-report-detail-section" :aria-label="resultsOnly ? '收到的输入' : '执行与收到输入'">
           <h3>{{ resultsOnly ? '收到的输入' : '执行与收到输入' }}</h3>
-          <p v-if="!selectedNode" class="test-report-empty">{{ resultsOnly ? '尚未试运行。' : '本节点尚未试运行，暂未记录执行状态与收到的输入。' }}</p>
+          <div v-if="selectedUpstream.length > 1" class="test-report-join-rule" data-join-rule>
+            <p class="test-report-notice">本期不支持多个上游汇合，请返回编排保留一个上游。</p>
+            <ul class="test-report-notices"><li v-for="source in selectedUpstream" :key="source.id">{{ source.name }}：{{ selectedNode ? source.state : '尚未试运行' }}</li></ul>
+          </div>
+          <p v-if="!selectedNode" class="test-report-empty">{{ running ? nodeStatus(selectedEntry) === 'running' ? '正在模拟本节点，完成后展示输入与反馈。' : '等待前序节点完成模拟。' : resultsOnly ? '尚未试运行。' : '本节点尚未试运行，暂未记录执行状态与收到的输入。' }}</p>
           <template v-else>
             <dl v-if="!resultsOnly" class="test-report-fields">
               <div><dt>本轮执行状态</dt><dd>{{ statusLabel(nodeStatus(selectedEntry)) }} · 模拟试运行</dd></div>
-              <div><dt>本轮固定版本</dt><dd>{{ pinnedVersion(selectedEntry) }}</dd></div>
+              <div><dt>本轮试运行版本</dt><dd>{{ pinnedVersion(selectedEntry) }}</dd></div>
               <div>
                 <dt>收到的输入</dt>
                 <dd>
@@ -204,13 +237,14 @@ function skippedConditionNames(report: ScenarioSimulationReport) {
               </div>
             </dl>
             <template v-else>
+              <p v-if="report?.request.input.trim() && selectedRunInput" class="test-report-output" data-run-request>{{ selectedRunInput.value }}</p>
               <ul v-if="upstreamInputs.length" class="test-report-value-list">
                 <li v-for="(input, inputIndex) in upstreamInputs" :key="input.nodeId || inputIndex">
                   <strong>{{ input.name }}</strong>
                   <p class="test-report-output">{{ input.value || '未提供上游反馈。' }}</p>
                 </li>
               </ul>
-              <p v-else class="test-report-empty">{{ startsFromConfiguration ? '从场景配置启动。' : selectedNode.status === 'skipped' ? '本轮已跳过，未接收输入。' : '本轮未接收到上游反馈。' }}</p>
+              <p v-else-if="!report?.request.input.trim() || !selectedRunInput" class="test-report-empty">{{ startsFromConfiguration ? '从场景配置启动。' : selectedNode.status === 'skipped' ? '本轮已跳过，未接收输入。' : '本轮未接收到上游反馈。' }}</p>
             </template>
             <div v-if="selectedErrors.length" class="test-report-error-block" :data-node-error="selectedNode.id" role="alert" aria-label="节点报错与修改建议">
               <div class="test-report-error-group">
@@ -256,9 +290,9 @@ function skippedConditionNames(report: ScenarioSimulationReport) {
               <li v-for="downstream in selectedNode.downstream" :key="downstream.nodeId" :data-downstream-node="downstream.nodeId">
                 <div class="test-report-detail-heading">
                   <strong>{{ downstream.name }}</strong>
-                  <span class="test-report-status" :class="`is-${downstream.status}`">{{ downstreamStatusLabel(downstream.status) }}</span>
+                  <span class="test-report-status" :class="`is-${downstream.status}`">{{ running && nodeProgress?.[downstream.nodeId] ? '等待模拟执行' : downstreamStatusLabel(downstream.status) }}</span>
                 </div>
-                <dl v-if="!resultsOnly || downstream.status !== 'received'" class="test-report-fields">
+                <dl v-if="(!resultsOnly || downstream.status !== 'received') && !(running && nodeProgress?.[downstream.nodeId])" class="test-report-fields">
                   <div><dt>本节点发送内容</dt><dd>{{ downstream.sentValue || '无发送内容。' }}</dd></div>
                   <div><dt>下游收到内容</dt><dd>{{ downstream.receivedValue || '未接收内容。' }}</dd></div>
                 </dl>

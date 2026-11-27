@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as domain from '../src/domain/scenarioSkillPackages.js'
-import { createScenarioSimulationRequest, runScenarioSimulation } from '../src/domain/scenarioPackageTesting.js'
+import { createScenarioSimulationRequest, getScenarioConfiguredInput, runScenarioSimulation } from '../src/domain/scenarioPackageTesting.js'
 import { buildScenarioRunPlan } from '../src/domain/scenarioRunPlan.js'
 
 const now = '2026-10-14T02:00:00.000Z'
@@ -16,7 +16,7 @@ const catalog = [
 }))
 function draftOf(overrides = {}) {
   return {
-    id: 'workflow-confirmation', name: '整条工作流执行确认', description: '分析授权范围内的人群认证与经营表现', targetAudience: '业务运营', ownerId: owner.id,
+    id: 'workflow-confirmation', name: '整条工作流执行确认', description: '分析授权范围内的人群认证与经营表现', englishName: 'test-scenario-package', targetAudience: '业务运营', ownerId: owner.id,
     steps: catalog.map((skill, index) => domain.createPinnedScenarioStep(skill, {
       id: `node-${index}`, predecessorId: index ? 'node-0' : null, task: '分析本节点业务对象', expectedOutput: '输出本节点分析结果'
     })), ...overrides
@@ -62,8 +62,11 @@ test('workflow setting and confirmation evidence invalidate prior simulation res
 
 test('an unchanged legacy workflow without confirmation retains its released fingerprint', () => {
   const draft = draftOf()
+  delete draft.englishName
   const request = createScenarioSimulationRequest(draft)
   delete request.workflowConfirmed
+  // This stored legacy request predates optional blank input; preserve its recorded concrete value.
+  request.input = getScenarioConfiguredInput(draft)
   // Computed from this fixture with the released f8922c82 implementation.
   assert.equal(domain.getScenarioTestFingerprint(draft, catalog, request), 'scenario-simulation-v2-7764d8b24eec2008')
 })

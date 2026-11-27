@@ -12,7 +12,7 @@
     <AppTopbar />
 
     <!-- 页面内容区（对应原 #page-content）-->
-    <div class="page-content" id="page-content" ref="pageContentEl">
+    <div class="page-content" id="page-content" ref="pageContentEl" :inert="workspaceExpanded ? true : undefined" :aria-hidden="workspaceExpanded ? 'true' : undefined">
       <!--
         KeepAlive 保留已访问页面的组件状态，避免切换时重新请求数据。
         当 activeTempTabId 有值时，显示 AI 报告临时页内容；
@@ -38,6 +38,9 @@ import { nextTick, ref, watch, onMounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRoute } from 'vue-router'
 import { useAppStore } from '@/stores/app'
+import { useAIStore } from '@/stores/ai'
+import { useCompactWorkbenchLayout } from '@/composables/useCompactWorkbenchLayout'
+import '@/assets/compact-workbench.css'
 import AppSidebar   from './shell/sidebar/WorkbenchSidebar.vue'
 import AppTopbar    from './shell/topbar/WorkbenchTopbar.vue'
 import AppAIPanel   from './shell/agent/WorkbenchAgentPanel.vue'
@@ -49,8 +52,10 @@ import TempTabView  from './TempTabView.vue'
 const appStore = useAppStore()
 const route    = useRoute()
 const { activeTempTabId, darkMode } = storeToRefs(appStore)
+const { workspaceExpanded } = storeToRefs(useAIStore())
 
 const pageContentEl = ref(null)
+useCompactWorkbenchLayout()
 
 // ---- 深色模式初始化 ----
 onMounted(async () => {

@@ -25,7 +25,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { storeToRefs } from 'pinia'
-import { useAppStore, getGroupLabel, pageIdToPath } from '@/stores/app'
+import { useAppStore, findPageGroup, getGroupLabel, pageIdToPath } from '@/stores/app'
 import { useAIStore } from '@/stores/ai'
 import StaticTabs from '@/components/topbar/StaticTabs.vue'
 import DynamicTabs from '@/components/topbar/DynamicTabs.vue'
@@ -61,7 +61,8 @@ const currentConversationActiveTabId = computed(() =>
 )
 
 const groupLabel = computed(() => {
-  return getGroupLabel(activeStaticTabId.value || route.meta?.pageId || 'portal.home')
+  const pageId = activeStaticTabId.value || route.meta?.pageId || 'portal.home'
+  return findPageGroup(pageId)?.displayLabel || getGroupLabel(pageId)
 })
 
 watch(() => route.meta?.pageId, (pageId) => {

@@ -2,13 +2,15 @@ import { computed, onBeforeUnmount, watch } from 'vue'
 import type { Ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useAIStore } from '@/stores/ai'
+import { useAppStore } from '@/stores/app'
 
 export function useAiPanelLayout(panelEl: Ref<HTMLElement | null>) {
   const aiStore = useAIStore()
-  const { open, panelWidth } = storeToRefs(aiStore)
+  const appStore = useAppStore()
+  const { open, panelWidth, workspaceExpanded } = storeToRefs(aiStore)
 
   const panelWidthStyle = computed(() => (
-    open.value && panelWidth.value
+    open.value && !workspaceExpanded.value && panelWidth.value
       ? { width: `${panelWidth.value}px`, '--ai-panel-width': `${panelWidth.value}px` }
       : {}
   ))
@@ -18,12 +20,12 @@ export function useAiPanelLayout(panelEl: Ref<HTMLElement | null>) {
     const isOpen = open.value
     const width = panelWidth.value
     const maxWidth = aiStore.maxPanelWidth(window.innerWidth)
-    const atMax = isOpen && width >= maxWidth - 1
+    const atMax = isOpen && !workspaceExpanded.value && width >= maxWidth - 1
 
     document.body.classList.toggle('ai-open', isOpen)
     document.body.classList.toggle('ai-squeeze', atMax)
 
-    if (isOpen && width) {
+    if (isOpen && !workspaceExpanded.value && width) {
       document.body.style.setProperty('--active-ai-panel-width', `${width}px`)
       panel?.style.setProperty('--ai-panel-width', `${width}px`)
     } else {
@@ -34,7 +36,15 @@ export function useAiPanelLayout(panelEl: Ref<HTMLElement | null>) {
     }
   }
 
-  const stopSync = watch([open, panelWidth], syncBodyPanelState, {
+  function clampPanelWidthToViewport() {
+    if (workspaceExpanded.value || !open.value || !panelEl.value?.style.width) return
+    // During workspace restoration CSS may still report the full animated
+    // width. Only the remembered side width is authoritative for clamping.
+    aiStore.setPanelWidth(panelWidth.value, appStore, window.innerWidth)
+    syncBodyPanelState()
+  }
+
+  const stopSync = watch([open, panelWidth, workspaceExpanded], syncBodyPanelState, {
     immediate: true,
     flush: 'post'
   })
@@ -47,6 +57,7 @@ export function useAiPanelLayout(panelEl: Ref<HTMLElement | null>) {
 
   return {
     panelWidthStyle,
+    clampPanelWidthToViewport,
     syncBodyPanelState
   }
 }

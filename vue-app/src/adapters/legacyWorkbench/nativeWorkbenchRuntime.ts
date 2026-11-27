@@ -1,6 +1,9 @@
+import { watch } from 'vue'
+import { useBusinessSkillsStore } from '@/stores/businessSkills'
 import { MENU_TREE, getPageLabel, pageIdToPath, useAppStore } from '@/stores/app'
 import { useAIStore } from '@/stores/ai'
 import type { Router } from 'vue-router'
+import workbenchPagesUrl from './runtime/workbench-pages.js?url'
 
 /**
  * Legacy Content Adapter
@@ -15,7 +18,7 @@ const legacyAssetUrl = (path: string) => `${import.meta.env.BASE_URL}${path.repl
 const RUNTIME_SCRIPTS = [
   legacyAssetUrl('assets/echarts.min.js'),
   legacyAssetUrl('admin-runtime/workbench-data-leai.js'),
-  legacyAssetUrl('admin-runtime/workbench-pages.js'),
+  workbenchPagesUrl,
   legacyAssetUrl('admin-runtime/workbench-lead.js'),
   legacyAssetUrl('admin-runtime/workbench-prd-modules.js'),
   legacyAssetUrl('admin-runtime/workbench-agreement-orders.js'),
@@ -29,6 +32,7 @@ const RUNTIME_SCRIPTS = [
 ]
 
 let runtimePromise: Promise<void> | null = null
+let businessSkillsWatching = false
 
 export function ensureNativeWorkbenchRuntime(router: Router) {
   installNativeWorkbenchShim(router)
@@ -47,6 +51,7 @@ export function isSkillManagerOverlayOpen() {
   return Boolean(document.querySelector('#agent-skill-modal.open'))
 }
 
+/** Open the business panel only while its requesting guide is still current. */
 export async function openSkillManagerForGuide(router: Router, isCurrent: () => boolean) {
   if (!isCurrent()) return false
   if (isSkillManagerOverlayOpen()) return true
@@ -109,6 +114,26 @@ function scheduleNativeChartResize() {
 }
 
 function installNativeWorkbenchShim(router: Router) {
+  const business = useBusinessSkillsStore()
+  window.__leaiGetBusinessScenarioCards = () => business.cards
+  window.__leaiSetBusinessScenarioEnabled = (packageId, enabled) => {
+    const result = business.setEnabled(packageId, enabled)
+    if (!result.ok) notify(result.reason)
+    return result.ok
+  }
+  window.__leaiUseBusinessScenario = packageId => {
+    const allowed = business.canUse(packageId)
+    if (!allowed.ok) { notify(allowed.reason); return false }
+    const result = useAIStore().applyScenarioPackage(packageId, { preferPublished: true })
+    if (!result.ok) { notify(result.reason || '当前无法应用此技能包。'); return false }
+    window.closeSkillManagerOverlay?.()
+    return true
+  }
+  if (!businessSkillsWatching) {
+    businessSkillsWatching = true
+    watch(() => JSON.stringify(business.cards), () => window.refreshBusinessScenarioCards?.())
+    window.addEventListener('storage', () => business.refresh())
+  }
   window.STATE ||= {
     user: 'demo',
     role: '平台管理员',

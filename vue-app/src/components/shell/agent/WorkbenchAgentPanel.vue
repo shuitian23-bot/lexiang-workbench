@@ -7,20 +7,30 @@
   <div
     class="ai-panel"
     id="ai-panel"
-    :class="{ open: aiOpen }"
-    :style="panelWidthStyle"
+    :class="{ open: aiOpen, resizing: dragActive, 'ai-workspace-expanded': workspaceExpanded, 'ai-workspace-restoring': restoringSidebar }"
+    :style="[panelWidthStyle, workspaceBoundsStyle]"
     :aria-hidden="aiOpen ? undefined : 'true'"
     :inert="aiOpen ? undefined : true"
     ref="panelEl"
   >
     <!-- 左边拖拽把手 -->
-    <div class="ai-resize-handle" id="ai-resize-handle" ref="handleEl"></div>
+    <div
+      v-show="!workspaceExpanded" class="ai-resize-handle" :class="{ active: dragActive }"
+      id="ai-resize-handle" ref="handleEl" role="separator" tabindex="0"
+      aria-label="调整 AI 助手宽度，向左拖动可全屏展开" aria-orientation="vertical"
+      aria-controls="ai-panel" :aria-valuemin="separatorMin" :aria-valuemax="separatorMax" :aria-valuenow="separatorValue"
+      :aria-valuetext="`${separatorValue} 像素，使用左右方向键调整宽度，按 Enter 全屏展开`"
+      title="向左拖动可全屏展开，也可按 Enter 展开"
+      @pointerdown="beginDrag" @keydown="onHandleKeydown" @lostpointercapture="cancelDrag"
+    ></div>
 
     <AgentPanelHeader
       :attention-label="attentionLabel"
+      :workspace-expanded="workspaceExpanded"
       @open-skill-manager="openSkillManager"
       @new-conversation="aiStore.newConversation()"
       @open-history="openHistory"
+      @toggle-workspace="aiStore.setWorkspaceExpanded(!workspaceExpanded)"
       @toggle-ai="aiStore.toggleOpen()"
     />
 
@@ -54,6 +64,17 @@
       @show-usage-notice="aiStore.reviewUsageNotice()"
     />
   </div>
+
+  <Teleport to="body">
+    <div
+      v-if="dragActive" class="ai-drag-shield" :class="{ 'is-expand-ready': expandReady }"
+      :style="dragPreviewStyle" aria-hidden="true"
+    >
+      <div class="ai-drag-preview">
+        <span class="ai-drag-hint">{{ expandReady ? '松开展开 AI 助手' : '继续向左拖动可全屏展开' }}</span>
+      </div>
+    </div>
+  </Teleport>
 
   <!-- ===== 历史对话弹层（对应原 #ai-conversation-modal）===== -->
   <Teleport to="body">
@@ -136,6 +157,8 @@ import { downloadTextFile } from '@/utils/download'
 import { ensureNativeWorkbenchRuntime } from '@/adapters/legacyWorkbench/nativeWorkbenchRuntime'
 import { useBodyClass } from '@/composables/useBodyClass'
 import { useAiPanelLayout } from '@/composables/useAiPanelLayout'
+import { useAiWorkspaceExpansion } from '@/composables/useAiWorkspaceExpansion'
+import { useAiPanelDrag } from '@/composables/useAiPanelDrag'
 import AgentPanelHeader from '@/components/agent/AgentPanelHeader.vue'
 import AgentMessageList from '@/components/agent/AgentMessageList.vue'
 import AgentComposer from '@/components/agent/AgentComposer.vue'
@@ -146,7 +169,7 @@ const route    = useRoute()
 const router   = useRouter()
 
 const {
-  open: aiOpen, messages, loading, panelWidth,
+  open: aiOpen, workspaceExpanded, messages, loading, panelWidth,
   attachedFile, attachedFiles, activeShortcut, shortcuts, inputPlaceholder,
   queuedMessages, queueNotice, taskLogs, activityItems
 } = storeToRefs(aiStore)
@@ -155,7 +178,12 @@ const {
 const panelEl     = ref(null)
 const handleEl    = ref(null)
 
-const { panelWidthStyle, syncBodyPanelState } = useAiPanelLayout(panelEl)
+const { panelWidthStyle, clampPanelWidthToViewport } = useAiPanelLayout(panelEl)
+const { workspaceBoundsStyle, restoringSidebar } = useAiWorkspaceExpansion(panelEl, computed(() => route.path))
+const {
+  dragActive, expandReady, dragPreviewStyle, separatorMin, separatorMax, separatorValue,
+  beginDrag, onHandleKeydown, cancelDrag
+} = useAiPanelDrag(panelEl, handleEl)
 const modalBodyClass = useBodyClass('agent-skill-modal-open')
 
 let _layoutResizeTimer = 0
@@ -174,6 +202,9 @@ watch(aiOpen, (isOpen) => {
 })
 
 watch(panelWidth, () => nextTick(notifyWorkbenchResize))
+watch(workspaceExpanded, () => {
+  nextTick(notifyWorkbenchResize)
+})
 
 // ---- 关注标签（对应 aiCurrentPageAttentionLabel）----
 const attentionLabel = computed(() => {
@@ -282,46 +313,12 @@ async function openSkillManager() {
   }
 }
 
-// ---- 拖拽调宽（对应原 IIFE resize 逻辑）----
-let _startX = 0
-let _startW = 0
-
-function _onDragMove(e) {
-  const diff = _startX - e.clientX
-  aiStore.setPanelWidth(_startW + diff, appStore, window.innerWidth)
-  syncBodyPanelState()
-}
-
-function _onDragUp() {
-  panelEl.value?.classList.remove('resizing')
-  handleEl.value?.classList.remove('active')
-  document.removeEventListener('mousemove', _onDragMove)
-  document.removeEventListener('mouseup', _onDragUp)
-}
-
-function _initDragResize() {
-  const handle = handleEl.value
-  if (!handle) return
-  handle.addEventListener('mousedown', (e) => {
-    e.preventDefault()
-    _startX = e.clientX
-    _startW = panelEl.value?.offsetWidth || panelWidth.value
-    panelEl.value?.classList.add('resizing')
-    handle.classList.add('active')
-    document.addEventListener('mousemove', _onDragMove)
-    document.addEventListener('mouseup', _onDragUp)
-  })
-}
-
 // ---- window resize：重新计算面板宽度边界 ----
 function _onWindowResize() {
-  if (!aiOpen.value || !panelEl.value?.style.width) return
-  aiStore.setPanelWidth(panelEl.value.offsetWidth, appStore, window.innerWidth)
-  syncBodyPanelState()
+  clampPanelWidthToViewport()
 }
 
 onMounted(() => {
-  _initDragResize()
   window.addEventListener('resize', _onWindowResize)
   aiStore.restoreState()
   aiStore.seedDemoReportCards(route.meta?.pageId || 'portal.home')
@@ -330,7 +327,109 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.clearTimeout(_layoutResizeTimer)
   window.removeEventListener('resize', _onWindowResize)
-  document.removeEventListener('mousemove', _onDragMove)
-  document.removeEventListener('mouseup', _onDragUp)
 })
 </script>
+
+<style scoped>
+.ai-resize-handle {
+  touch-action: none;
+}
+
+.ai-resize-handle:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.ai-drag-shield {
+  position: fixed;
+  inset: var(--ai-drag-top) 0 0 var(--ai-drag-left);
+  z-index: 120;
+  cursor: col-resize;
+  user-select: none;
+  touch-action: none;
+}
+
+.ai-drag-preview {
+  position: absolute;
+  inset: var(--space-2, 8px);
+  border: 2px solid transparent;
+  border-radius: var(--radius-md);
+  pointer-events: none;
+}
+
+.ai-drag-hint {
+  position: absolute;
+  top: var(--space-4, 16px);
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 32px);
+  padding: var(--space-2, 8px) var(--space-4, 16px);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--text-sm, 13px);
+  white-space: nowrap;
+}
+
+.is-expand-ready .ai-drag-preview {
+  border-color: var(--color-primary);
+  background: var(--color-primary-subtle);
+}
+
+.is-expand-ready .ai-drag-hint {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+/* User-approved workspace mode. Ordinary side-panel typography and rhythm are
+   inherited unchanged; these rules change only coverage and reading widths. */
+.ai-panel.ai-workspace-restoring {
+  transition: none;
+}
+
+.ai-panel.open.ai-workspace-expanded {
+  position: fixed !important;
+  inset: var(--ai-workspace-top) auto auto var(--ai-workspace-left);
+  width: var(--ai-workspace-width) !important;
+  min-width: 0 !important;
+  max-width: var(--ai-workspace-width) !important;
+  height: var(--ai-workspace-height);
+  z-index: 50 !important;
+  overflow: hidden !important;
+  transition: none;
+  container-type: inline-size;
+}
+
+.ai-workspace-expanded :deep(.ai-messages > .ai-msg) {
+  width: 100%;
+  max-width: 780px;
+  margin-inline: auto;
+}
+
+.ai-workspace-expanded :deep(.ai-input-area) {
+  width: 100%;
+  max-width: 812px !important;
+  align-self: center;
+}
+
+.ai-workspace-expanded :deep(.ai-report-artifact-list) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+}
+
+.ai-workspace-expanded :deep(.ai-panel-actions) {
+  flex-shrink: 0;
+}
+
+@container (max-width: 479px) {
+  .ai-workspace-expanded :deep(.ai-panel-header) {
+    flex-wrap: wrap;
+    height: auto !important;
+  }
+
+  .ai-workspace-expanded :deep(.ai-panel-actions) {
+    margin-left: auto;
+  }
+}
+</style>

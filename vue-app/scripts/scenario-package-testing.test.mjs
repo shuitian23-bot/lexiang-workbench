@@ -22,7 +22,7 @@ const catalog = [
 ]
 const actor = scenarioPmActor('creator', catalog, ['simulation-package'])
 const draftOf = (skills = catalog.slice(0, 2)) => ({
-  id: 'simulation-package', name: '职场经营场景', description: '了解认证情况并分析经营机会，仅生成建议。', targetAudience: '运营人员', ownerId: actor.id,
+  id: 'simulation-package', name: '职场经营场景', description: '了解认证情况并分析经营机会，仅生成建议。', englishName: 'test-scenario-package', targetAudience: '运营人员', ownerId: actor.id,
   steps: skills.map((skill, index) => domain.createPinnedScenarioStep(skill, { id: String.fromCharCode(97 + index), predecessorId: index ? String.fromCharCode(96 + index) : null, task: `任务${index}`, expectedOutput: `预期${index}` }))
 })
 const requestOf = (overrides = {}) => ({ input: '分析职场A最近两周的认证情况。', expectedOutput: '希望看到人群经营建议。', activeOptionalStepIds: [], confirmedStepIds: [], approvedStepIds: [], sampleOutputs: {}, ...overrides })
@@ -120,19 +120,11 @@ test('simulation passes only explicit sample outputs to completed downstream nod
   assert.match(report.summary, /模拟/)
 })
 
-test('default request follows configured scene and nodes without preselecting conditions or approval tickets', () => {
+test('default request starts from node configuration without inventing user input or approval tickets', () => {
   const draft = draftOf(catalog)
   draft.steps[1] = { ...draft.steps[1], kind: 'conditional', required: false, condition: '需要人群分析时', requiresConfirmation: true, requiresApproval: true }
   const request = sim.createScenarioSimulationRequest(draft)
-  assert.ok(request.input.trim())
-  assert.ok(request.input.includes(draft.name))
-  assert.ok(request.input.includes(draft.description))
-  assert.ok(request.input.includes(draft.targetAudience))
-  for (const step of draft.steps) {
-    assert.ok(request.input.includes(step.task))
-    assert.ok(request.input.includes(step.expectedOutput))
-  }
-  assert.ok(request.input.includes(draft.steps[1].condition))
+  assert.equal(request.input, '')
   assert.ok(request.expectedOutput.trim())
   assert.deepEqual(request.activeOptionalStepIds, [])
   assert.deepEqual(request.confirmedStepIds, [])
@@ -148,28 +140,27 @@ test('configuration-derived trial follows graph order and updates with configura
   draft.steps.reverse()
   const before = structuredClone(draft)
   const request = sim.createScenarioSimulationRequest(draft)
-  assert.ok(request.input.indexOf('任务0') < request.input.indexOf('任务1'))
-  assert.ok(request.input.includes('只使用已认证数据'))
+  assert.equal(request.input, '', 'configuration must not be relabeled as supplied user input')
   assert.deepEqual(draft, before)
   const report = sim.runScenarioSimulation(draft, catalog, request, actor, now)
   const snapshot = structuredClone(report)
+  assert.deepEqual(report.nodes.map(node => node.task), ['任务0', '任务1'])
+  assert.equal(report.nodes[0].fixedRequirements, '只使用已认证数据')
   assert.equal(sim.evaluateScenarioTrialForSubmit({ ...draft, testRequest: request, testReport: report }, catalog).ok, true)
   draft.description = '新的适用场景'
   draft.steps[0].task = '新的节点任务'
   const refreshed = sim.createScenarioSimulationRequest(draft)
-  assert.ok(refreshed.input.includes('新的适用场景'))
-  assert.ok(refreshed.input.includes('新的节点任务'))
-  assert.notEqual(refreshed.input, request.input)
+  assert.equal(refreshed.input, '')
   assert.equal(sim.isScenarioSimulationCurrent(report, draft, catalog, refreshed), false)
   assert.deepEqual(report, snapshot)
   const retry = sim.runScenarioSimulation(draft, catalog, refreshed, actor, now)
   assert.equal(sim.evaluateScenarioTrialForSubmit({ ...draft, testRequest: refreshed, testReport: retry }, catalog).ok, true)
 })
 
-test('an empty creation canvas still receives a usable default request', () => {
+test('an empty creation canvas receives an empty user input without invented business intent', () => {
   for (const draft of [{}, { name: '', description: '', steps: [] }]) {
     const request = sim.createScenarioSimulationRequest(draft)
-    assert.ok(request.input.trim())
+    assert.equal(request.input, '')
     assert.deepEqual(request.activeOptionalStepIds, [])
     assert.deepEqual(request.sampleOutputs, {})
   }
@@ -251,7 +242,7 @@ test('empty expected output remains a reminder without invented quality scores',
   assert.match(report.nodes[0].output, /模拟样例/)
 })
 
-test('empty or whitespace tasks block node output and name the required upstream that must be fixed', () => {
+test('empty or whitespace tasks preflight-block every node and identify the configuration to fix', () => {
   for (const task of ['', ' \n\t ']) {
     const draft = draftOf()
     draft.steps[0].task = task
@@ -262,9 +253,9 @@ test('empty or whitespace tasks block node output and name the required upstream
     assert.ok(report.nodes.every(node => node.output === '' && node.outputSource === 'none'))
     assert.match(report.nodes[0].errors.join(' '), /本节点任务/)
     assert.doesNotMatch(report.nodes[0].errors.join(' '), /返回编排/)
-    assert.match(report.nodes[0].suggestions.join(' '), /返回编排.*本节点任务.*处理对象.*业务范围.*动作/)
-    assert.match(report.nodes[1].errors.join(' '), /上游.*employee-certification-insight/)
-    assert.match(report.nodes[1].suggestions.join(' '), /先.*employee-certification-insight.*重新试运行/)
+    assert.match(report.nodes[0].suggestions.join(' '), /返回编排.*employee-certification-insight.*本节点任务/)
+    assert.match(report.nodes[1].errors.join(' '), /employee-certification-insight.*本节点任务/)
+    assert.match(report.nodes[1].suggestions.join(' '), /返回编排.*重新试运行.*employee-certification-insight/)
     assert.equal(report.nodes[0].downstream[0].status, 'blocked')
     assert.deepEqual(draft, before)
   }
@@ -292,31 +283,30 @@ test('fixing a task preserves old errors until a new successful trial restores s
   assert.match(oldReport.nodes[0].errors.join(' '), /本节点任务/)
 })
 
-test('inactive conditional tasks are skipped but must be filled before that branch is tested', () => {
+test('inactive conditional tasks must be configured before any trial runs', () => {
   const draft = draftOf()
   draft.steps[1] = { ...draft.steps[1], task: '', kind: 'conditional', required: false, condition: '需要人群分析时' }
-  draft.testRequest = requestOf()
-  draft.testReport = sim.runScenarioSimulation(draft, catalog, draft.testRequest, actor, now)
-  assert.equal(draft.testReport.nodes[1].status, 'skipped')
-  assert.deepEqual(draft.testReport.nodes[1].suggestions, [])
-  assert.deepEqual(draft.testReport.nodes[1].errors, [])
-  assert.equal(sim.evaluateScenarioTrialForSubmit(draft, catalog).ok, true)
-  const active = sim.runScenarioSimulation(draft, catalog, requestOf({ activeOptionalStepIds: ['b'] }), actor, now)
-  assert.equal(active.nodes[1].status, 'blocked')
-  assert.match(active.nodes[1].suggestions.join(' '), /本节点任务/)
+  for (const activeOptionalStepIds of [[], ['b']]) {
+    draft.testRequest = requestOf({ activeOptionalStepIds })
+    draft.testReport = sim.runScenarioSimulation(draft, catalog, draft.testRequest, actor, now)
+    assert.equal(draft.testReport.status, 'blocked')
+    assert.ok(draft.testReport.nodes.every(node => !node.output))
+    assert.match(draft.testReport.nodes[1].suggestions.join(' '), /本节点任务/)
+    assert.equal(sim.evaluateScenarioTrialForSubmit(draft, catalog).ok, false)
+  }
 })
 
-test('legacy undefined tasks and reports without suggestions remain readable and eligible without snapshot rewrites', () => {
+test('legacy missing tasks remain readable but cannot invent duties or submit without maintenance', () => {
   const draft = draftOf()
   delete draft.steps[0].task
   draft.testRequest = requestOf()
   draft.testReport = sim.runScenarioSimulation(draft, catalog, draft.testRequest, actor, now)
-  assert.equal(draft.testReport.status, 'completed')
-  assert.match(draft.testReport.nodes[0].task, /使用employee-certification-insight完成本节点任务/)
+  assert.equal(draft.testReport.status, 'blocked')
+  assert.equal(draft.testReport.nodes[0].task, '')
   for (const node of draft.testReport.nodes) delete node.suggestions
   const before = structuredClone(draft)
-  assert.equal(sim.evaluateScenarioTrialForSubmit(draft, catalog).ok, true)
-  assert.equal(domain.submitScenarioPackage(draft, actor, now, catalog).status, 'review')
+  assert.equal(sim.evaluateScenarioTrialForSubmit(draft, catalog).ok, false)
+  assert.throws(() => domain.submitScenarioPackage(draft, actor, now, catalog), /任务|试运行/)
   assert.deepEqual(draft, before)
   assert.equal(Object.hasOwn(draft.steps[0], 'task'), false)
 })
@@ -366,7 +356,7 @@ test('unavailable fixtures and global gates offer cause-specific repair paths wi
   const cases = [
     [draftOf(), catalog, { id: actor.id, permissions: [] }, /管理员.*权限/],
     [draftOf(), [{ ...catalog[0], onlineStatus: 'disabled' }, catalog[1]], actor, /返回编排.*不可用.*已发布/],
-    [draftOf(), [{ ...catalog[0], online: 'v2.0.0' }, catalog[1]], actor, /返回编排.*线上版本/],
+    [draftOf(), [{ ...catalog[0], online: 'v2.0.0' }, catalog[1]], actor, /返回编排.*最新发布版本/],
     [{ ...draftOf(), steps: draftOf().steps.map(step => ({ ...step, predecessorId: null })) }, catalog, actor, /返回编排.*连接/],
     [draftOf(), catalog, scenarioPmActor('not-owner', catalog), /具备编辑权限.*创建者或管理员.*账号/],
     [draftOf(), [{ ...catalog[0], permissions: { ...catalog[0].permissions, data: [] } }, catalog[1]], actor, /权限快照.*重新选择/],
@@ -380,8 +370,8 @@ test('unavailable fixtures and global gates offer cause-specific repair paths wi
   }
 })
 
-test('blank input blocks while the optional test expectation can remain empty', () => {
-  assert.equal(sim.runScenarioSimulation(draftOf(), catalog, requestOf({ input: '  ' }), actor, now).status, 'blocked')
+test('optional user input and test expectation may remain empty when node configuration is complete', () => {
+  assert.equal(sim.runScenarioSimulation(draftOf(), catalog, requestOf({ input: '  ' }), actor, now).status, 'completed')
   assert.equal(sim.runScenarioSimulation(draftOf(), catalog, requestOf({ expectedOutput: '' }), actor, now).status, 'completed')
 })
 
@@ -547,7 +537,8 @@ test('reports remain isolated and only a successful current retrial allows submi
   assert.throws(() => store.resubmitDraft({ ...published, testReport: undefined }, actor), /驳回/)
   assert.throws(() => store.submitDraft({ ...published, testReport: undefined }, actor), /编辑版本|已更新/)
   assert.deepEqual(clone(store.findPackage(draft.id)), snapshot)
-  const blockedReport = sim.runScenarioSimulation({ ...draft, id: 'other' }, skills, requestOf({ input: '' }), actor, now)
-  assert.throws(() => store.submitDraft({ ...draft, id: 'other', testRequest: blockedReport.request, testReport: blockedReport }, actor), /试运行/)
+  const blockedDraft = { ...draft, id: 'other', steps: draft.steps.map((step, index) => index ? step : { ...step, task: '' }) }
+  const blockedReport = sim.runScenarioSimulation(blockedDraft, skills, requestOf(), actor, now)
+  assert.throws(() => store.submitDraft({ ...blockedDraft, testRequest: blockedReport.request, testReport: blockedReport }, actor), /任务|试运行/)
   assert.equal(store.findPackage('other'), undefined)
 })

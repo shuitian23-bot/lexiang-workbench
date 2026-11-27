@@ -5,13 +5,16 @@ import { runScenarioSimulation } from '../src/domain/scenarioPackageTesting.js'
 import { scenarioPmActor } from './helpers/scenarioActors.mjs'
 
 import {
-  createPinnedScenarioStep,
+  createPinnedScenarioStep as createEmptyScenarioStep,
   createSeedScenarioPackages,
   evaluatePackageForPublish,
   evaluatePackageHealth,
   evaluateRuntimeAccess,
   publishScenarioPackage
 } from '../src/domain/scenarioSkillPackages.js'
+
+// These governance fixtures declare a task explicitly; task-default behavior is tested separately.
+const createPinnedScenarioStep = (skill, options = {}) => createEmptyScenarioStep(skill, { task: '处理当前授权业务对象', ...options })
 
 const previousStorage = globalThis.localStorage
 globalThis.localStorage = { getItem() { return null }, setItem() {}, removeItem() {} }
@@ -57,7 +60,7 @@ const validDraft = (overrides = {}) => ({
   id: 'package-sales-service',
   name: '销售服务包',
   description: '串联客户查询与订单导出，完成销售服务闭环。',
-  targetAudience: '企业销售运营',
+  englishName: 'test-scenario-package', targetAudience: '企业销售运营',
   ownerId: 'pm-owner',
   steps: [
     createPinnedScenarioStep(publishedSkill(), { id: 'customer', required: true }),
@@ -446,7 +449,7 @@ test('publication blocks a stale pinned version instead of silently replacing it
 
   assert.throws(
     () => publishScenarioPackage(pendingReview(staleDraft), reviewer(), '2026-09-04T00:00:00.000Z', authoritativeCatalog()),
-    /固定版本.*当前线上版本.*重新选择|版本.*重新评估/
+    /已发布新版本.*重新进入维护.*重新试运行/
   )
 })
 
@@ -474,12 +477,12 @@ test('keeps a pinned version while reporting an explicitly available newer versi
   assert.equal(step.pinnedVersion, '2.4.1')
 })
 
-test('does not claim an upgrade from a version mismatch without an availability signal', () => {
+test('latest published version mismatch requires maintenance even without a legacy availability flag', () => {
   const health = evaluatePackageHealth([
     createPinnedScenarioStep(publishedSkill(), { currentPublishedVersion: '2.5.0' })
   ])
 
-  assert.equal(health.status, 'healthy')
+  assert.equal(health.status, 'upgrade_required')
 })
 
 test('pauses a package when a required dependency expires', () => {
@@ -956,6 +959,7 @@ test('store publication preserves every scene-definition field', async () => {
   const draft = currentStoreDraft(scenario, {
     id: 'package-scene-fields',
     name: '认证经营服务包',
+    englishName: 'certification-operations',
     description: '串联认证洞察与经营分析。',
     targetAudience: '认证运营人员'
   })
@@ -964,10 +968,12 @@ test('store publication preserves every scene-definition field', async () => {
 
   assert.deepEqual(
     {
+      englishName: published.englishName,
       description: published.description,
       targetAudience: published.targetAudience
     },
     {
+      englishName: 'certification-operations',
       description: '串联认证洞察与经营分析。',
       targetAudience: '认证运营人员'
     }
@@ -980,8 +986,7 @@ test('store blocks every empty or whitespace-only required scene field without m
   const packageIdsBefore = scenario.packages.map(item => item.id)
   const requiredFields = [
     ['name', '技能包名称'],
-    ['description', '场景描述'],
-    ['targetAudience', '目标人群']
+    ['englishName', '英文名称']
   ]
 
   for (const [field, label] of requiredFields) {
@@ -1031,8 +1036,8 @@ test('store blocks a draft when its pinned version no longer matches the online 
   const evaluation = scenario.evaluateDraft(draft, actor())
 
   assert.equal(evaluation.ok, false)
-  assert.match(evaluation.reasons.join(' '), /固定版本.*当前线上版本.*重新选择|版本.*重新评估/)
-  assert.throws(() => publishThroughReview(scenario, draft, actor()), /重新选择|重新评估/)
+  assert.match(evaluation.reasons.join(' '), /已发布新版本.*重新进入维护.*重新试运行/)
+  assert.throws(() => publishThroughReview(scenario, draft, actor()), /重新进入维护|重新试运行/)
   assert.equal(draft.steps.find(step => step.skillId === selectedStep.skillId).pinnedVersion, 'v1.0.0')
   assert.deepEqual(scenario.packages.map(item => item.id), packageIdsBefore)
 })

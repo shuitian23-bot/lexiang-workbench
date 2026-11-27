@@ -13,7 +13,7 @@ const reviewer = { id: 'reviewer', permissions: ['scenario-package:review'] }
 const skill = id => ({ id, name: id, menu: id, version: 'v1', online: 'v1', status: 'published', onlineStatus: 'published', permissions: { menu: [`menu:${id}`], skill: [`skill:${id}`], data: [`data:${id}`], action: [`action:${id}`] } })
 const catalog = [skill('a'), skill('b')]
 const owner = scenarioPmActor('creator', catalog, ['review-package'])
-const draft = (skills = catalog) => ({ id: 'review-package', name: '独立审核包', description: '跨菜单经营任务', targetAudience: '运营人员', ownerId: owner.id, steps: skills.slice(0, 2).map((s, i) => domain.createPinnedScenarioStep(s, { predecessorId: i ? skills[0].id : null, task: `使用${s.name}分析本次运营对象并汇总结果`, expectedOutput: '' })) })
+const draft = (skills = catalog) => ({ id: 'review-package', name: '独立审核包', description: '跨菜单经营任务', englishName: 'test-scenario-package', targetAudience: '运营人员', ownerId: owner.id, steps: skills.slice(0, 2).map((s, i) => domain.createPinnedScenarioStep(s, { predecessorId: i ? skills[0].id : null, task: `使用${s.name}分析本次运营对象并汇总结果`, expectedOutput: '' })) })
 const submitted = () => ({ ...draft(), status: 'review', submittedAt: at, submittedBy: owner.id, auditEvents: [{ type: 'submitted', actorId: owner.id, at }] })
 
 function withTrial(draft, skills, actor) {
@@ -225,10 +225,13 @@ test('retired fields are discarded by submitted, rebuilt, published and rejected
   assert.equal(legacy.completionCriteria, '旧完成标准')
 })
 
-test('retired fields never substitute for a missing scenario description', () => {
+test('optional scene descriptions stay optional without reviving retired fields', () => {
   for (const description of ['', '  ']) {
     const input = { ...draft(), description, trigger: '用户需要经营分析时', completionCriteria: '输出经营分析结果' }
-    assert.equal(domain.evaluatePackageForPublish(input, owner).ok, false)
-    assert.throws(() => domain.submitScenarioPackage(input, owner, at, catalog), /场景描述/)
+    assert.equal(domain.evaluatePackageForPublish(input, owner).ok, true)
+    const submitted = domain.submitScenarioPackage(withTrial(input, catalog, owner), owner, at, catalog)
+    assert.equal(submitted.description, description)
+    assert.equal(Object.hasOwn(submitted, 'trigger'), false)
+    assert.equal(Object.hasOwn(submitted, 'completionCriteria'), false)
   }
 })

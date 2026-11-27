@@ -6,7 +6,7 @@ import { buildScenarioRunPlan } from '../src/domain/scenarioRunPlan.js'
 const caller = { id: 'operator', permissions: ['*'] }
 const at = '2026-10-14T06:00:00.000Z'
 const node = (id, patch = {}) => ({
-  id, skillId: `skill-${id}`, name: `节点${id}`, menu: `菜单${id}`, predecessorId: id === 'a' ? null : 'a',
+  id, task: '按当前节点处理授权业务对象', skillId: `skill-${id}`, name: `节点${id}`, menu: `菜单${id}`, predecessorId: id === 'a' ? null : 'a',
   pinnedVersion: 'v1.0.0', currentPublishedVersion: 'v1.0.0', kind: id === 'a' ? 'required' : 'conditional', required: id === 'a', condition: id === 'a' ? '' : '用户需要补充时',
   dependencyState: 'available', permissions: { menu: [`menu:${id}`], skill: [`skill:${id}`], data: [`data:${id}`], action: [`action:${id}`] }, ...patch
 })

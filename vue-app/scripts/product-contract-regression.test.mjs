@@ -272,9 +272,12 @@ test('Skill Hub package view has independent filters, compact rows, details, and
   assert.match(view, /packageItem\.version/)
   assert.match(view, /packageItem\.updatedAt/)
   assert.match(view, /packageItem\.steps\.length/)
-  assert.match(view, /固定版本\s*\{\{ step\.pinnedVersion \}\}/)
-  assert.match(view, /条件文本/)
-  assert.match(view, /来源菜单/)
+  const graph = await source('../src/views/agent/ScenarioGraphSummary.vue')
+  assert.match(view, /<ScenarioGraphSummary :steps="packageDetailItem.steps"/)
+  assert.match(graph, /最新发布版本\s*\{\{ step\.currentPublishedVersion \|\| step\.pinnedVersion \}\}/)
+  assert.doesNotMatch(graph, /当前发布版本|固定版本/, 'package details show only one latest published Skill version')
+  assert.match(graph, /step.kind === 'conditional'/)
+  assert.match(graph, /来源菜单/)
   assert.match(view, /技能包永不提权/)
   assert.match(view, /packageDependencyExplanation\(packageDetailItem\)/)
   assert.match(view, /packageDetailItem\.auditEvents/)
@@ -468,7 +471,7 @@ test('portal home balances its work cards against the actual content slot', asyn
   )
 })
 
-test('sidebar starts expanded and only applies responsive collapse after a real resize', async () => {
+test('desktop sidebar keeps its initial preference; compact-window entry is handled by the shell', async () => {
   const sidebar = await source('../src/components/shell/sidebar/WorkbenchSidebar.vue')
 
   assert.match(sidebar, /window\.addEventListener\('resize',\s*_onResize\)/)

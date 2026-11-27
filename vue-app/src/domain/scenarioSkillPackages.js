@@ -1,4 +1,5 @@
-import { getScenarioNodeContract, getScenarioNodeInputs } from './scenarioNodeContracts.js'
+import { cloneScenarioBranchDecision, getScenarioBranchDecisionReasons, resolveScenarioBranchRoutes } from './scenarioBranchDecision.js'
+import { getScenarioNodeContract, getScenarioNodeInputs, getScenarioConfiguredInput } from './scenarioNodeContracts.js'
 import { getScenarioTrialTransfers } from './scenarioTrialTrace.js'
 import { getScenarioMockDataFailure } from './scenarioTrialMockData.js'
 
@@ -8,8 +9,9 @@ import { getScenarioMockDataFailure } from './scenarioTrialMockData.js'
  * @typedef {'menu'|'skill'|'data'|'action'} PermissionBucket
  * @typedef {{ id?: string, permissions?: string[]|Partial<Record<PermissionBucket|'policy', string[]>> }} ScenarioActor
  * @typedef {{ id: string, name?: string, menu: string, version: string, status: string, onlineStatus: string, online: string, description?: string, inputDescription?: string, outputDescription?: string, permissions?: Partial<Record<PermissionBucket, string[]>> }} PublishedSkill
- * @typedef {{ id: string, skillId: string, name: string, menu: string, pinnedVersion: string, currentPublishedVersion: string, hasNewerPublishedVersion?: boolean, kind: ScenarioStepKind, condition?: string, task?: string, fixedRequirements?: string, expectedOutput?: string, inputDescription?: string, required: boolean, requiresConfirmation?: boolean, requiresApproval?: boolean, predecessorId?: string|null, position?: { x: number, y: number }, dependencyState: DependencyState, permissions: Partial<Record<PermissionBucket, string[]>> }} PinnedScenarioStep
- * @typedef {{ id: string, name: string, description: string, targetAudience: string, ownerId: string, requiresConfirmation?: boolean, steps: PinnedScenarioStep[], status?: string, version?: string, onlineStatus?: 'unpublished'|'published'|'disabled', publishedSnapshot?: ScenarioPackageDraft, updatedAt?: string, baseUpdatedAt?: string, approvedAt?: string, publishedAt?: string, health?: ScenarioPackageHealth, submittedAt?: string, submittedBy?: string, submitterId?: string, revisionEditors?: string[], reviewedAt?: string, reviewedBy?: string, reviewNote?: string, auditEvents?: ScenarioAuditEvent[], testReport?: import('./scenarioPackageTesting.js').ScenarioSimulationReport, testRequest?: import('./scenarioPackageTesting.js').ScenarioSimulationRequest }} ScenarioPackageDraft
+ * @typedef {{ id: string, skillId: string, name: string, menu: string, pinnedVersion: string, currentPublishedVersion: string, hasNewerPublishedVersion?: boolean, kind: ScenarioStepKind, condition?: string, task?: string, fixedRequirements?: string, expectedOutput?: string, inputDescription?: string, required: boolean, requiresConfirmation?: boolean, requiresApproval?: boolean, predecessorId?: string|null, predecessorIds?: string[], position?: { x: number, y: number }, branchDecision?: import('./scenarioBranchDecision.js').ScenarioBranchDecision, dependencyState: DependencyState, permissions: Partial<Record<PermissionBucket, string[]>> }} PinnedScenarioStep
+ * @typedef {{ id: string, name?:string, skillId?:string, predecessorId?: string|null, predecessorIds?: string[], branchDecision?:import('./scenarioBranchDecision.js').ScenarioBranchDecision }} ScenarioGraphStep
+ * @typedef {{ id: string, name: string, englishName?: string, description: string, targetAudience: string, ownerId: string, requiresConfirmation?: boolean, steps: PinnedScenarioStep[], status?: string, version?: string, onlineStatus?: 'unpublished'|'published'|'disabled', publishedSnapshot?: ScenarioPackageDraft, updatedAt?: string, baseUpdatedAt?: string, approvedAt?: string, publishedAt?: string, health?: ScenarioPackageHealth, submittedAt?: string, submittedBy?: string, submitterId?: string, revisionEditors?: string[], reviewedAt?: string, reviewedBy?: string, reviewNote?: string, auditEvents?: ScenarioAuditEvent[], testReport?: import('./scenarioPackageTesting.js').ScenarioSimulationReport, testRequest?: import('./scenarioPackageTesting.js').ScenarioSimulationRequest }} ScenarioPackageDraft
  * @typedef {{ status: 'healthy'|'upgrade_required'|'degraded'|'paused', explanations: string[], blockedStepIds: string[], degradedStepIds: string[] }} ScenarioPackageHealth Legacy degraded values remain readable; current evaluation only emits healthy, upgrade_required or paused.
  * @typedef {{ ok: boolean, canSelfApprove: boolean, reasons: string[] }} ScenarioPolicyResult
  * @typedef {{ status: 'ready'|'blocked', effectiveSteps: PinnedScenarioStep[], skippedSteps: PinnedScenarioStep[], missingPermissions: { stepId: string, bucket: PermissionBucket, permission: string }[], missingEvidence: { stepId: string, type: 'confirmation'|'approval' }[], missingPackagePermission?: string, missingWorkflowConfirmation?: boolean, explanations: string[] }} ScenarioRuntimeResult
@@ -93,7 +95,9 @@ const cloneStep = (step) => {
   const copiedPosition = clonePosition(position)
   return {
     ...fields,
+    ...(Array.isArray(step.predecessorIds) ? { predecessorIds: [...step.predecessorIds] } : {}),
     ...(copiedPosition ? { position: copiedPosition } : {}),
+    ...(step.branchDecision === undefined ? {} : { branchDecision: cloneScenarioBranchDecision(step.branchDecision) }),
     permissions: Object.fromEntries(
       PERMISSION_BUCKETS.map((bucket) => [bucket, [...(step.permissions?.[bucket] || [])]])
     )
@@ -141,6 +145,8 @@ export function normalizeScenarioSimulationRequest(request) {
     ...(request?.mockDataMode === 'mixed-feedback' && request?.mockDataPhase === 'retry' ? { mockDataPhase: 'retry' } : {}),
     expectedOutput: simulationText(request?.expectedOutput),
     activeOptionalStepIds: simulationIds(request?.activeOptionalStepIds),
+    ...(request?.matchedBranchKeys === undefined ? {} : { matchedBranchKeys: simulationIds(request.matchedBranchKeys) }),
+    ...(request?.unknownDecisionIds === undefined ? {} : { unknownDecisionIds: simulationIds(request.unknownDecisionIds) }),
     workflowConfirmed: request?.workflowConfirmed === true,
     confirmedStepIds: simulationIds(request?.confirmedStepIds),
     approvedStepIds: simulationIds(request?.approvedStepIds),
@@ -150,14 +156,17 @@ export function normalizeScenarioSimulationRequest(request) {
   }
 }
 
-function stepSemantics(step, index, steps, legacy) {
+function stepSemantics(step, steps) {
+  const predecessorIds = getScenarioPredecessorIds(steps, step)
   return {
     id: step.id, skillId: step.skillId, name: step.name, menu: step.menu,
     pinnedVersion: step.pinnedVersion, currentPublishedVersion: step.currentPublishedVersion,
     kind: step.kind, required: step.required, condition: simulationText(step.condition),
+    ...(step.branchDecision === undefined ? {} : { branchDecision: { mode: step.branchDecision?.mode, ...(step.branchDecision?.unknownHandling === undefined ? {} : { unknownHandling: step.branchDecision.unknownHandling }), branches: (Array.isArray(step.branchDecision?.branches) ? step.branchDecision.branches : []).map(branch => ({ targetId: branch?.targetId, condition: simulationText(branch?.condition), isDefault: branch?.isDefault === true })) } }),
     task: step.task, fixedRequirements: simulationText(step.fixedRequirements), expectedOutput: simulationText(step.expectedOutput), inputDescription: simulationText(step.inputDescription),
     requiresConfirmation: step.requiresConfirmation === true, requiresApproval: step.requiresApproval === true,
-    predecessorId: legacy ? steps[index - 1]?.id || null : step.predecessorId,
+    // Retain existing single-chain fingerprints while including every join edge.
+    ...(predecessorIds.length > 1 ? { predecessorIds: [...predecessorIds].sort() } : { predecessorId: predecessorIds[0] || null }),
     dependencyState: step.dependencyState, hasNewerPublishedVersion: step.hasNewerPublishedVersion === true,
     permissions: permissionSnapshot(step.permissions)
   }
@@ -185,15 +194,19 @@ export function getScenarioTestFingerprint(draft, skills, request) {
   const rebuiltDraft = rebuildDraftFromCatalog({ ...draft, testReport: undefined, testRequest: undefined }, skills).draft
   const sourceSteps = rebuiltDraft.steps
   const { workflowConfirmed, ...legacyRequest } = normalizeScenarioSimulationRequest(request)
-  const legacy = sourceSteps.every(step => step.predecessorId === undefined)
+  if (!sourceSteps.some(step => step.branchDecision)) { delete legacyRequest.matchedBranchKeys; delete legacyRequest.unknownDecisionIds }
+  // Empty uncertainty adds no execution evidence and must not stale older decision reports.
+  if (!legacyRequest.unknownDecisionIds?.length) delete legacyRequest.unknownDecisionIds
   const resolved = resolveScenarioChain(sourceSteps)
   const catalog = new Map((skills || []).map(skill => [skill.id, skill]))
   return fingerprintOf({
-    name: draft?.name, description: draft?.description, targetAudience: draft?.targetAudience, ownerId: draft?.ownerId,
+    name: draft?.name, description: simulationText(draft?.description), targetAudience: simulationText(draft?.targetAudience), ownerId: draft?.ownerId,
+    // Missing fields identify historical snapshots; do not invalidate their existing trial reports.
+    ...(Object.hasOwn(draft || {}, 'englishName') ? { englishName: simulationText(draft.englishName).trim() } : {}),
     // Preserve old no-confirmation reports; any workflow requirement or confirmation changes the fingerprint.
     ...(rebuiltDraft.requiresConfirmation ? { requiresConfirmation: true } : {}),
     chainValid: resolved.ok,
-    steps: resolved.steps.map((step, index, steps) => stepSemantics(step, index, steps, legacy)),
+    steps: resolved.steps.map((step, index, steps) => stepSemantics(step, steps)),
     catalog: simulationIds(sourceSteps.map(step => step.skillId)).map(id => {
       const skill = catalog.get(id)
       return skill ? {
@@ -223,7 +236,8 @@ export function evaluateScenarioTrialForSubmit(draft, skills) {
   const report = draft?.testReport
   if (!report) return { ok: false, reasons: ['请先完成当前编排的模拟试运行，再提交审核。'] }
   const request = draft.testRequest || report.request
-  const reasons = []
+  const effectiveInput = simulationText(request?.input).trim() || getScenarioConfiguredInput(draft)
+  const reasons = [...getScenarioWorkflowScopeReasons(draft?.steps || [])]
   if (scenarioRequiresConfirmation(draft) && request?.workflowConfirmed !== true) {
     reasons.push('整个工作流尚未完成模拟确认，请确认本次运行范围后重新试运行。')
   }
@@ -236,7 +250,10 @@ export function evaluateScenarioTrialForSubmit(draft, skills) {
     reasons.push('试运行存在错误或未完成，请返回编排修改并重新试运行。')
   }
   const chain = resolveScenarioChain(draft.steps || [])
-  const mockFailure = getScenarioMockDataFailure(chain.steps, request)
+  const routes = resolveScenarioBranchRoutes(chain.steps, request?.matchedBranchKeys || [], request?.activeOptionalStepIds || [], request?.unknownDecisionIds || [])
+  reasons.push(...routes.reasons)
+  const routedIds = new Set(routes.activeStepIds)
+  const mockFailure = getScenarioMockDataFailure(chain.steps.filter(step => routedIds.has(step.id)), request)
   if (mockFailure) reasons.push(`${mockFailure.reason}${mockFailure.suggestion}`)
   const nodes = Array.isArray(report.nodes) ? report.nodes : []
   const active = new Set(request?.activeOptionalStepIds || [])
@@ -246,14 +263,14 @@ export function evaluateScenarioTrialForSubmit(draft, skills) {
   } else {
     for (const [index, step] of chain.steps.entries()) {
       const node = nodes[index]
-      const expectedStatus = step.kind === 'conditional' && !active.has(step.id) ? 'skipped' : 'completed'
-      if (expectedStatus === 'completed' && !getScenarioNodeContract(step).task.trim()) {
+      const expectedStatus = !routedIds.has(step.id) || (step.kind === 'conditional' && !active.has(step.id)) ? 'skipped' : 'completed'
+      if (!getScenarioNodeContract(step).task.trim()) {
         reasons.push(`节点“${stepLabel(step)}”尚未填写“本节点任务”，请返回编排补充处理对象、业务范围和动作，再重新试运行。`)
       }
       const hasResult = expectedStatus === 'skipped' || (
         typeof node.output === 'string' && node.output.trim()
         && Array.isArray(node.inputs) && node.inputs.some(input => input?.source === 'run'
-          && typeof input.value === 'string' && input.value.trim() && input.value === request?.input)
+          && typeof input.value === 'string' && input.value === effectiveInput)
       )
       if (node.status !== expectedStatus || (node.errors?.length || 0) > 0 || !hasResult) {
         reasons.push(`节点“${stepLabel(step)}”的试运行存在错误或结果不完整，请修改后重新试运行。`)
@@ -266,8 +283,8 @@ export function evaluateScenarioTrialForSubmit(draft, skills) {
         reasons.push(`节点“${stepLabel(step)}”的试运行版本或反馈来源不一致，请重新试运行。`)
       }
       const expectedInputs = expectedStatus === 'skipped' ? [] : [
-        { source: 'run', nodeId: undefined, value: request?.input },
-        ...getScenarioNodeInputs(chain.steps, step.id).filter(input => input.kind === 'upstream')
+        { source: 'run', nodeId: undefined, value: effectiveInput },
+        ...getScenarioNodeInputs(routes.projectedSteps, step.id).filter(input => input.kind === 'upstream')
           .map(input => nodes.find(source => source.id === input.nodeId))
           .filter(source => source?.status === 'completed')
           .map(source => ({ source: 'upstream', nodeId: source.id, value: source.output }))
@@ -279,7 +296,7 @@ export function evaluateScenarioTrialForSubmit(draft, skills) {
       }) || (expectedStatus === 'skipped' && node.output !== '')) {
         reasons.push(`节点“${stepLabel(step)}”的试运行输入传递不完整或内容不一致，请重新试运行。`)
       }
-      const expectedTransfers = getScenarioTrialTransfers(chain.steps, nodes, node.id)
+      const expectedTransfers = getScenarioTrialTransfers(chain.steps, nodes, node.id, routes)
       if (!Array.isArray(node.downstream) || node.downstream.length !== expectedTransfers.length
         || expectedTransfers.some((expected, transferIndex) => {
           const actual = node.downstream[transferIndex]
@@ -304,9 +321,52 @@ const omitRetiredScenarioFields = (packageItem) => {
 }
 
 /**
- * Resolve a single connected execution chain without using canvas coordinates as ordering.
- * Undefined predecessors are supported only when the entire record uses the legacy array model.
- * Invalid chains retain their supplied order for inspection and must not be executed.
+ * Read direct incoming edges without guessing connections in a partially edited graph.
+ * The array form is authoritative when present; only fully implicit records use array order.
+ * Invalid fields remain the resolver's responsibility, so incomplete drafts stay inspectable.
+ * @param {ScenarioGraphStep[]} steps
+ * @param {ScenarioGraphStep|string} stepOrId
+ * @returns {string[]}
+ */
+export function getScenarioPredecessorIds(steps, stepOrId) {
+  const step = typeof stepOrId === 'string' ? steps.find(item => item.id === stepOrId) : stepOrId
+  if (!step) return []
+  if (step.predecessorIds !== undefined) return Array.isArray(step.predecessorIds)
+    ? step.predecessorIds.filter(id => typeof id === 'string' && Boolean(id.trim()))
+    : []
+  if (step.predecessorId !== undefined) return typeof step.predecessorId === 'string' && step.predecessorId.trim() ? [step.predecessorId] : []
+  if (steps.some(item => item.predecessorIds !== undefined || item.predecessorId !== undefined)) return []
+  const index = steps.findIndex(item => item.id === step.id)
+  return index > 0 ? [steps[index - 1].id] : []
+}
+
+/** @param {ScenarioGraphStep[]} steps @returns {{sourceId:string,targetId:string}[]} */
+export function getScenarioGraphEdges(steps) {
+  return steps.flatMap(step => getScenarioPredecessorIds(steps, step).map(sourceId => ({ sourceId, targetId: step.id })))
+}
+
+/** This release accepts decision trees, preserving unsupported historical edges for inspection.
+ * @param {ScenarioGraphStep[]} steps
+ * @returns {string[]}
+ */
+export function getScenarioWorkflowScopeReasons(steps) {
+  const reasons = []
+  const edges = getScenarioGraphEdges(steps)
+  for (const step of steps) {
+    if (getScenarioPredecessorIds(steps, step).length > 1) {
+      reasons.push(`节点“${stepLabel(step)}”存在多个上游，本期不支持汇合；请为各分支分别添加节点实例并手动调整连接。`)
+    }
+    if (!step.branchDecision && edges.filter(edge => edge.sourceId === step.id).length > 1) {
+      reasons.push(`节点“${stepLabel(step)}”直接连接了多个下游，请添加分支决策后分别连接；普通节点仅支持一个下游。`)
+    }
+  }
+  return reasons
+}
+
+/**
+ * Resolve one connected DAG with stable topological ordering, independently of canvas positions.
+ * Fully implicit legacy records remain ordered chains. Invalid graphs keep their supplied order
+ * for inspection and must never execute. The exported name is retained for existing callers.
  * @param {PinnedScenarioStep[]} steps
  * @returns {{ ok: boolean, reasons: string[], steps: PinnedScenarioStep[] }}
  */
@@ -317,60 +377,48 @@ export function resolveScenarioChain(steps) {
   if (ids.some((id) => typeof id !== 'string' || !id.trim()) || new Set(ids).size !== ids.length) {
     return { ok: false, reasons: ['步骤 ID 必须稳定且唯一'], steps: copied }
   }
-  const explicitCount = copied.filter((step) => step.predecessorId !== undefined).length
+  const explicitCount = copied.filter((step) => step.predecessorIds !== undefined || step.predecessorId !== undefined).length
   if (explicitCount === 0) return { ok: true, reasons, steps: copied }
   if (explicitCount !== copied.length) {
     return { ok: false, reasons: ['请为所有节点完整声明前序连接，不能混合旧顺序与画布连接。'], steps: copied }
   }
 
   const byId = new Map(copied.map((step) => [step.id, step]))
-  const successors = new Map()
+  const successors = new Map(copied.map(step => [step.id, []]))
+  const incoming = new Map()
   const roots = []
   for (const step of copied) {
-    const predecessor = step.predecessorId
-    if (predecessor === null) {
-      roots.push(step)
-    } else if (typeof predecessor !== 'string' || !predecessor.trim()) {
+    const predecessors = step.predecessorIds !== undefined
+      ? step.predecessorIds
+      : step.predecessorId === null ? [] : [step.predecessorId]
+    if (!Array.isArray(predecessors) || predecessors.some(id => typeof id !== 'string' || !id.trim())) {
       reasons.push(`节点“${stepLabel(step)}”的前序连接无效。`)
-    } else if (predecessor === step.id) {
-      reasons.push(`节点“${stepLabel(step)}”不能连接自身。`)
-    } else if (!byId.has(predecessor)) {
-      reasons.push(`节点“${stepLabel(step)}”引用的前序节点不存在。`)
-    } else if (successors.has(predecessor)) {
-      reasons.push(`节点“${stepLabel(byId.get(predecessor))}”只能连接一个后继节点，不能分叉。`)
-    } else {
-      successors.set(predecessor, step)
+      continue
+    }
+    if (new Set(predecessors).size !== predecessors.length) reasons.push(`节点“${stepLabel(step)}”的前序连接重复。`)
+    if (!predecessors.length) roots.push(step)
+    incoming.set(step.id, predecessors.length)
+    for (const predecessor of predecessors) {
+      if (predecessor === step.id) reasons.push(`节点“${stepLabel(step)}”不能连接自身。`)
+      else if (!byId.has(predecessor)) reasons.push(`节点“${stepLabel(step)}”引用的前序节点不存在。`)
+      else successors.get(predecessor).push(step.id)
     }
   }
   if (reasons.length) return { ok: false, reasons, steps: copied }
-  if (roots.length !== 1) reasons.push('执行链必须只有一个起点，请连接所有节点。')
-
-  // Inspect every component, including cycles disconnected from an otherwise valid root.
-  const checked = new Set()
-  for (const step of copied) {
-    const path = new Set()
-    let current = step
-    while (current && !checked.has(current.id)) {
-      if (path.has(current.id)) {
-        reasons.push('执行链存在环路，请断开循环连接。')
-        break
-      }
-      path.add(current.id)
-      current = current.predecessorId === null ? undefined : byId.get(current.predecessorId)
-    }
-    for (const id of path) checked.add(id)
-  }
-  if (reasons.length) return { ok: false, reasons: [...new Set(reasons)], steps: copied }
+  if (roots.length !== 1) reasons.push('执行流程必须只有一个起点，请连接所有节点。')
 
   const ordered = []
-  let current = roots[0]
-  while (current) {
+  const remaining = new Set(ids)
+  while (remaining.size) {
+    // Choosing from original order on each pass keeps simultaneously ready nodes stable.
+    const current = copied.find(step => remaining.has(step.id) && incoming.get(step.id) === 0)
+    if (!current) break
     ordered.push(current)
-    current = successors.get(current.id)
+    remaining.delete(current.id)
+    for (const successor of successors.get(current.id)) incoming.set(successor, incoming.get(successor) - 1)
   }
-  if (ordered.length !== copied.length) {
-    return { ok: false, reasons: ['请将所有节点连接为一条完整执行链。'], steps: copied }
-  }
+  if (remaining.size) reasons.push('执行流程存在环路或断开的循环节点，请修复连接。')
+  if (reasons.length) return { ok: false, reasons, steps: copied }
   return { ok: true, reasons, steps: ordered }
 }
 
@@ -399,7 +447,7 @@ export function createPinnedScenarioStep(skill, options = {}) {
     currentPublishedVersion: options.currentPublishedVersion || skill.currentPublishedVersion || publishedVersion,
     kind,
     condition: options.condition,
-    task: options.task ?? skill.description ?? `使用${skill.name || skill.id}完成本节点任务`,
+    task: options.task ?? '',
     fixedRequirements: options.fixedRequirements ?? '',
     expectedOutput: options.expectedOutput ?? skill.outputDescription ?? '',
     inputDescription: options.inputDescription ?? skill.inputDescription ?? '',
@@ -407,7 +455,9 @@ export function createPinnedScenarioStep(skill, options = {}) {
     requiresConfirmation: options.requiresConfirmation === true,
     requiresApproval: options.requiresApproval === true,
     ...(options.predecessorId !== undefined ? { predecessorId: options.predecessorId } : {}),
+    ...(options.predecessorIds !== undefined ? { predecessorIds: Array.isArray(options.predecessorIds) ? [...options.predecessorIds] : options.predecessorIds } : {}),
     ...(position ? { position } : {}),
+    ...(options.branchDecision === undefined ? {} : { branchDecision: cloneScenarioBranchDecision(options.branchDecision) }),
     dependencyState: options.dependencyState || 'available',
     permissions: Object.fromEntries(
       PERMISSION_BUCKETS.map((bucket) => [bucket, [...(options.permissions?.[bucket] || skill.permissions?.[bucket] || [])]])
@@ -423,24 +473,23 @@ export function deriveScenarioMenus(steps) {
 /**
  * Check the package definition independently of the submitter or reviewer role.
  * @param {ScenarioPackageDraft} draft
+ * @param {{ allowLegacyMissingEnglishName?: boolean }} [options]
  * @returns {string[]}
  */
-function packageDefinitionReasons(draft) {
+function packageDefinitionReasons(draft, { allowLegacyMissingEnglishName = false } = {}) {
   const chain = resolveScenarioChain(draft?.steps || [])
   const steps = chain.steps
-  const reasons = [...chain.reasons]
-  const requiredSceneFields = [
-    ['技能包名称', draft?.name],
-    ['场景描述', draft?.description],
-    ['目标人群', draft?.targetAudience]
-  ]
-  for (const [label, value] of requiredSceneFields) {
-    if (!value?.trim()) reasons.push(`请填写${label}`)
-  }
+  const reasons = [...chain.reasons, ...getScenarioWorkflowScopeReasons(steps), ...getScenarioBranchDecisionReasons(steps)]
+  if (!simulationText(draft?.name).trim()) reasons.push('请填写技能包名称')
+  const legacyEnglishName = allowLegacyMissingEnglishName && !Object.hasOwn(draft || {}, 'englishName')
+  if (!legacyEnglishName && !simulationText(draft?.englishName).trim()) reasons.push('请填写英文名称')
   const skillIds = steps.map((step) => step.skillId).filter(Boolean)
   if (new Set(skillIds).size < 2) reasons.push('场景技能包至少需要两个不同的 Skills')
   if (deriveScenarioMenus(steps).length < 2) reasons.push('场景技能包至少需要两个菜单')
   if (steps.some((step) => !step.skillId?.trim())) reasons.push('每个步骤必须声明 Skill ID')
+  for (const step of steps) {
+    if (!getScenarioNodeContract(step).task.trim()) reasons.push(`节点“${stepLabel(step)}”必须填写“本节点任务”，不能沿用 Skill 的默认说明。`)
+  }
   if (steps.some((step) => !step.pinnedVersion?.trim() || !step.currentPublishedVersion?.trim())) {
     reasons.push('每个步骤必须保留完整版本快照')
   }
@@ -529,9 +578,10 @@ export function evaluatePackageHealth(steps) {
       blockedStepIds.push(step.id)
       explanations.push(`${step.required ? '必需步骤' : '可选分支'}“${stepLabel(step)}”的依赖已过期或不可用，场景包已暂停。`)
     }
-    if (step.dependencyState === 'update_available' || step.hasNewerPublishedVersion === true) {
+    if (step.dependencyState === 'update_available' || step.hasNewerPublishedVersion === true
+      || (step.pinnedVersion && step.currentPublishedVersion && step.pinnedVersion !== step.currentPublishedVersion)) {
       hasUpgrade = true
-      explanations.push(`Skill“${stepLabel(step)}”有可用新版本 ${step.currentPublishedVersion}，仍固定使用 ${step.pinnedVersion}。`)
+      explanations.push(`Skill“${stepLabel(step)}”已发布新版本 ${step.currentPublishedVersion}，需更新，暂停使用；请进入维护，完成试运行并重新提交审核。`)
     }
   }
 
@@ -587,7 +637,7 @@ const blockedRuntimeResult = (steps, explanations, extras = {}) => ({
  * @param {ScenarioActor} caller
  * @param {string[]} activeOptionalStepIds
  * @param {string[]} requestedSkillIds
- * @param {{ workflowConfirmed?: boolean, confirmedStepIds?: string[], approvedStepIds?: string[] }} evidence
+ * @param {{ workflowConfirmed?: boolean, confirmedStepIds?: string[], approvedStepIds?: string[], matchedBranchKeys?: string[], unknownDecisionIds?: string[] }} evidence
  * @returns {ScenarioRuntimeResult}
  */
 export function evaluateRuntimeAccess(packageItem, caller, activeOptionalStepIds = [], requestedSkillIds = [], evidence = {}) {
@@ -598,9 +648,13 @@ export function evaluateRuntimeAccess(packageItem, caller, activeOptionalStepIds
   const undeclared = requestedSkillIds.find((skillId) => !declaredSkillIds.has(skillId))
   if (undeclared) throw new Error(`运行时请求了未声明的 Skill：${undeclared}`)
   if (!chain.ok) return blockedRuntimeResult(steps, chain.reasons)
+  const scopeReasons = getScenarioWorkflowScopeReasons(steps)
+  if (scopeReasons.length) return blockedRuntimeResult(steps, scopeReasons)
 
+  const routes = resolveScenarioBranchRoutes(steps, evidence.matchedBranchKeys || [], activeOptionalStepIds, evidence.unknownDecisionIds || [])
+  if (!routes.ok) return blockedRuntimeResult(steps, routes.reasons)
   const activeOptional = new Set(activeOptionalStepIds)
-  const candidateSteps = steps.filter((step) => step.required || activeOptional.has(step.id))
+  const candidateSteps = steps.filter(step => routes.activeStepIds.includes(step.id) && (step.required || activeOptional.has(step.id)))
   if (packageItem?.status !== 'published') {
     return blockedRuntimeResult(candidateSteps, ['技能包尚未发布，不能运行。'])
   }
@@ -627,7 +681,7 @@ export function evaluateRuntimeAccess(packageItem, caller, activeOptionalStepIds
  * @param {ScenarioPackageDraft} packageItem
  * @param {ScenarioActor} caller
  * @param {string[]} activeOptionalStepIds
- * @param {{workflowConfirmed?:boolean,confirmedStepIds?:string[],approvedStepIds?:string[]}} evidence
+ * @param {{workflowConfirmed?:boolean,confirmedStepIds?:string[],approvedStepIds?:string[],matchedBranchKeys?:string[],unknownDecisionIds?:string[]}} evidence
  * @returns {ScenarioRuntimeResult}
  */
 export function evaluateScenarioRevisionPreviewAccess(packageItem, caller, activeOptionalStepIds = [], evidence = {}) {
@@ -637,6 +691,8 @@ export function evaluateScenarioRevisionPreviewAccess(packageItem, caller, activ
     return blockedRuntimeResult(steps, ['仅草稿或待审核版本可进行未发布 POC 应用测试。'])
   }
   if (!chain.ok) return blockedRuntimeResult(steps, chain.reasons)
+  const scopeReasons = getScenarioWorkflowScopeReasons(steps)
+  if (scopeReasons.length) return blockedRuntimeResult(steps, scopeReasons)
   const reasons = []
   if (!steps.some(step => step.required === true)) reasons.push('应用测试至少需要一个必需步骤。')
   if (steps.some(step => !step.skillId?.trim() || !step.pinnedVersion?.trim() || !step.currentPublishedVersion?.trim())) reasons.push('每个步骤必须声明 Skill 和完整固定版本。')
@@ -644,8 +700,10 @@ export function evaluateScenarioRevisionPreviewAccess(packageItem, caller, activ
   if (steps.some(step => !['required', 'conditional'].includes(step.kind) || step.required !== (step.kind === 'required'))) reasons.push('步骤类型与必需属性不一致。')
   if (steps.some(step => step.kind === 'conditional' && !step.condition?.trim())) reasons.push('条件分支必须配置条件。')
   if (reasons.length) return blockedRuntimeResult(steps, reasons)
+  const routes = resolveScenarioBranchRoutes(steps, evidence.matchedBranchKeys || [], activeOptionalStepIds, evidence.unknownDecisionIds || [])
+  if (!routes.ok) return blockedRuntimeResult(steps, routes.reasons)
   const activeOptional = new Set(activeOptionalStepIds)
-  const candidates = steps.filter(step => step.required || activeOptional.has(step.id))
+  const candidates = steps.filter(step => routes.activeStepIds.includes(step.id) && (step.required || activeOptional.has(step.id)))
   const unconfigured = candidates.filter(step => !getScenarioNodeContract(step).task.trim())
   if (unconfigured.length) return blockedRuntimeResult(candidates, unconfigured.map(step => `节点“${stepLabel(step)}”的任务尚未填写，无法进行应用测试。`))
   return evaluateScenarioNodeAccess(packageItem, caller, steps, candidates, evidence)
@@ -660,9 +718,11 @@ function evaluateScenarioNodeAccess(packageItem, caller, steps, candidateSteps, 
     })
   }
   const health = evaluatePackageHealth(steps)
-  if (health.status === 'paused') {
+  if (['paused', 'upgrade_required'].includes(health.status)) {
     return blockedRuntimeResult(candidateSteps, health.explanations)
   }
+  const missingTasks = steps.filter(step => !getScenarioNodeContract(step).task.trim())
+  if (missingTasks.length) return blockedRuntimeResult(candidateSteps, missingTasks.map(step => `节点“${stepLabel(step)}”必须填写“本节点任务”，请返回维护。`))
 
   const missingPermissions = candidateSteps.flatMap((step) => requiredPermissions(step, caller))
   const missingEvidence = missingStepEvidence(candidateSteps, evidence)
@@ -694,7 +754,7 @@ function evaluateScenarioNodeAccess(packageItem, caller, steps, candidateSteps, 
   return {
     status: 'ready',
     effectiveSteps: candidateSteps.map(cloneStep),
-    skippedSteps: [],
+    skippedSteps: steps.filter(step => !candidateSteps.some(candidate => candidate.id === step.id)).map(cloneStep),
     missingPermissions,
     missingEvidence,
     explanations: health.explanations
@@ -719,7 +779,7 @@ export function rebuildDraftFromCatalog(draft, authoritativeSkills) {
 
     const currentPublishedVersion = onlineVersionOf(currentSkill)
     if (step.pinnedVersion !== currentPublishedVersion) {
-      reasons.push(`Skill“${currentSkill.name || currentSkill.id}”固定版本 ${step.pinnedVersion} 与当前线上版本 ${currentPublishedVersion} 不一致，请重新选择并重新评估。`)
+      reasons.push(`Skill“${currentSkill.name || currentSkill.id}”已发布新版本 ${currentPublishedVersion}，请重新进入维护，使用最新发布版本并重新试运行。`)
     }
 
     return cloneStep({
@@ -739,6 +799,31 @@ export function rebuildDraftFromCatalog(draft, authoritativeSkills) {
     draft: { ...omitRetiredScenarioFields(draft), steps },
     reasons
   }
+}
+
+/** Bind a detached maintenance draft to the latest published Skills without altering its graph.
+ * The reviewed package remains unchanged until a fresh trial and independent approval.
+ * @param {ScenarioPackageDraft} draft
+ * @param {PublishedSkill[]} skills
+ */
+export function refreshScenarioDraftToLatest(draft, skills) {
+  const catalog = new Map((skills || []).map(skill => [skill.id, skill]))
+  let changed = false
+  const steps = (draft.steps || []).map(step => {
+    const skill = catalog.get(step.skillId)
+    if (!isPublishedOnlineSkill(skill)) return cloneStep(step)
+    const latest = onlineVersionOf(skill)
+    if (step.pinnedVersion !== latest || step.currentPublishedVersion !== latest || step.dependencyState !== 'available') changed = true
+    return cloneStep({
+      ...step, name: skill.name || skill.id, menu: skill.menu,
+      pinnedVersion: latest, currentPublishedVersion: latest,
+      dependencyState: 'available', hasNewerPublishedVersion: false,
+      inputDescription: skill.inputDescription || '', permissions: skill.permissions || {}
+    })
+  })
+  const refreshed = { ...cloneScenarioTestSnapshot(draft), steps }
+  if (changed) { delete refreshed.testReport; delete refreshed.testRequest }
+  return refreshed
 }
 
 /**
@@ -839,7 +924,7 @@ export function editableScenarioPackageDraft(packageItem, actor) {
   if (!scenarioPackageActions(packageItem, actor).includes('edit')) return null
   const isPublishedRevision = ['published', 'disabled'].includes(packageItem.status)
   return cloneScenarioTestSnapshot(normalizeScenarioWorkflowConfirmation({
-    id: packageItem.id, name: packageItem.name, description: packageItem.description,
+    id: packageItem.id, name: packageItem.name, englishName: simulationText(packageItem.englishName), description: packageItem.description,
     targetAudience: packageItem.targetAudience, ownerId: packageItem.ownerId, steps: packageItem.steps,
     requiresConfirmation: packageItem.requiresConfirmation,
     status: packageItem.status,
@@ -880,6 +965,7 @@ export function saveScenarioPackageDraft(draft, actor, now, previous) {
     ...(previous ? cloneScenarioTestSnapshot(previous) : {}),
     id: draft.id,
     name: draft.name.trim(),
+    englishName: simulationText(draft.englishName).trim(),
     description: typeof draft.description === 'string' ? draft.description : '',
     targetAudience: typeof draft.targetAudience === 'string' ? draft.targetAudience : '',
     requiresConfirmation: normalized.requiresConfirmation,
@@ -951,8 +1037,9 @@ export function submitScenarioPackage(draft, actor, now, authoritativeSkills, pr
   return {
     id: draft.id,
     name: draft.name,
-    description: draft.description,
-    targetAudience: draft.targetAudience,
+    englishName: simulationText(draft.englishName).trim(),
+    description: simulationText(draft.description),
+    targetAudience: simulationText(draft.targetAudience),
     requiresConfirmation: rebuilt.draft.requiresConfirmation,
     ownerId: previous?.ownerId || actor.id,
     revisionEditors: nextRevisionEditors(previous, actor),
@@ -988,7 +1075,8 @@ export function publishScenarioPackage(draft, actor, now, authoritativeSkills, n
   }
   const resolved = resolveScenarioChain(rebuilt.draft.steps)
   const resolvedDraft = { ...rebuilt.draft, steps: resolved.steps }
-  const reasons = packageDefinitionReasons(resolvedDraft)
+  // New submissions always require English names; only already-stored historical reviews may lack the field.
+  const reasons = packageDefinitionReasons(resolvedDraft, { allowLegacyMissingEnglishName: true })
   if (reasons.length) throw new Error(`无法发布场景技能包：${reasons.join('；')}`)
   const health = evaluatePackageHealth(resolvedDraft.steps)
   if (health.status === 'paused') {
@@ -1056,6 +1144,7 @@ export function createSeedScenarioPackages() {
   return [{
     id: 'seed-sales-service',
     name: '销售服务包',
+    englishName: 'sales-service',
     description: '当销售运营需要汇总指定客户情况并准备订单明细时使用；仅查询和导出当前授权范围内的数据，不修改客户资料或订单。',
     targetAudience: '企业销售运营',
     ownerId: 'pm-li',

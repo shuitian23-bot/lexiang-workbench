@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import ContentPageHeader from '@/components/content/ContentPageHeader.vue'
 import ContentTabs from '@/components/content/ContentTabs.vue'
 import FilterField from '@/components/content/FilterField.vue'
+import FilterSelect from '@/components/content/FilterSelect.vue'
 import FeedbackState from '@/components/content/FeedbackState.vue'
 import UsageOverviewContent from './usage/UsageOverviewContent.vue'
 import UsageDimensionPanel from './usage/UsageDimensionPanel.vue'
@@ -106,7 +107,7 @@ onDeactivated(() => { detailTarget.value = null })
     <div class="usage-page-flow">
       <ContentPageHeader title="Skill使用数据看板" :description="`${allowGlobal ? '管理员视图' : '个人视图'} · ${source === 'daily' ? '邮件日报快照' : '虚构样例数据'} · 截至 ${rangeEnd}`">
         <template v-if="canEnter" #actions>
-          <FilterField v-if="canPreview" label="视角预览（仅演示）"><select v-model="previewChoice" class="usage-preview-select" aria-label="视角预览（仅演示）" title="切换管理员视图与个人视图，仅用于演示，不修改实际账号权限"><option value="admin">管理员视图</option><option value="personal" :disabled="!creatorChoices.some(choice => choice.source === source)">个人视图</option></select></FilterField>
+          <FilterField v-if="canPreview" class="usage-preview-field" layout="placeholder" label="视角预览（仅演示）"><FilterSelect v-model="previewChoice" class="usage-preview-select" label="视角" aria-label="视角预览（仅演示）" title="切换管理员视图与个人视图，仅用于演示，不修改实际账号权限"><option value="admin">管理员视图</option><option value="personal" :disabled="!creatorChoices.some(choice => choice.source === source)">个人视图</option></FilterSelect></FilterField>
         </template>
       </ContentPageHeader>
 
@@ -114,17 +115,19 @@ onDeactivated(() => { detailTarget.value = null })
       <FeedbackState v-else-if="!canEnter" state="error" title="暂无看板访问权限" description="看板向已获授权的管理角色及可确认创建过Skill的用户开放。当前身份或创建归属尚未确认。" data-flow-role="notice" />
       <template v-else>
         <p v-if="isPreview" class="usage-period-hint" data-flow-role="notice">当前为个人视图预览：展示公共排行和本人贡献，不修改实际账号权限。</p>
-        <ContentTabs v-model="tab" :items="tabs" label="使用数据视图" data-flow-role="filters" />
+        <ContentTabs v-model="tab" :items="tabs" label="使用数据视图" class="usage-view-tabs" data-flow-role="filters" />
 
         <section class="usage-period usage-surface" data-flow-role="filters" aria-label="统计周期">
-          <div v-if="allowGlobal" class="usage-quick-period" role="group" aria-label="数据来源"><span class="usage-filter-label">数据来源</span><button type="button" :class="{ selected: source === 'daily' }" :aria-pressed="source === 'daily'" @click="source = 'daily'">日报数据</button><button type="button" :class="{ selected: source === 'sample' }" :aria-pressed="source === 'sample'" @click="source = 'sample'">样例演示</button></div>
-          <p v-else class="usage-period-hint">{{ source === 'daily' ? '邮件日报快照' : '虚构样例数据' }} · {{ isPreview ? '个人视图' : `本人 IT Code：${currentCreatorITCode}` }}</p>
           <div class="usage-period-main">
+            <div v-if="allowGlobal" class="usage-quick-period" role="group" aria-label="数据来源">
+              <button type="button" :class="{ selected: source === 'daily' }" :aria-pressed="source === 'daily'" @click="source = 'daily'">日报数据</button>
+              <button type="button" :class="{ selected: source === 'sample' }" :aria-pressed="source === 'sample'" @click="source = 'sample'">样例演示</button>
+            </div>
+            <p v-else class="usage-period-hint">{{ source === 'daily' ? '邮件日报快照' : '虚构样例数据' }} · {{ isPreview ? '个人视图' : `本人 IT Code：${currentCreatorITCode}` }}</p>
             <div class="usage-quick-period" role="group" aria-label="快捷统计周期">
-              <span class="usage-filter-label">统计周期</span>
               <button v-for="preset in presets" :key="preset.days" type="button" :class="{ selected: isPreset(preset.days) }" :aria-pressed="isPreset(preset.days)" @click="selectPeriod(preset.days)">{{ preset.label }}</button>
             </div>
-            <div class="usage-date-range">
+            <div class="usage-date-range" role="group" aria-label="自定义统计日期">
               <FilterField label="起始日期" layout="inset"><input v-model="startDate" type="date" :min="rangeStart" :max="rangeEnd" aria-label="起始日期" :aria-invalid="!!dateError" :aria-describedby="dateError ? 'usage-date-error' : undefined" /></FilterField>
               <span aria-hidden="true">至</span>
               <FilterField label="截止日期" layout="inset"><input v-model="endDate" type="date" :min="rangeStart" :max="rangeEnd" aria-label="截止日期" :aria-invalid="!!dateError" :aria-describedby="dateError ? 'usage-date-error' : undefined" /></FilterField>
@@ -154,7 +157,7 @@ onDeactivated(() => { detailTarget.value = null })
             <div><dt>Skill与反馈</dt><dd>Skill总量为截止日线上处于开启状态的Skill数量，关闭、禁用和下线不计入；新增为周期内首次上线数量；被调用为周期内有调用的Skill数。样例创建人数为截止日线上开启样例Skill的创建人去重数，不代表真实平台全量创建人数。好评率为点赞 /（点赞 + 点踩），无反馈时不计算。模块与搜索联动当前维度的表格与详情，不改变数据概览。</dd></div>
             <div><dt>创建人贡献</dt><dd>按创建人旗下Skill的使用贡献聚合，非创建人本人使用。使用人数在所选范围跨Skill去重，不能将分行人数直接相加；执行成功率、好评率分别用合计调用和合计反馈计算，不平均各Skill比率。</dd></div>
             <div><dt>质量与明细</dt><dd>运行成功≠业务解决，不生成综合质量评分。当前样例只含最终成功/失败记录；生产超时、取消、部分成功及重试口径待确认。明细只含样例调用ID、时间、状态、耗时、赞踩和失败原因，不含用户原始标识或输入输出正文。</dd></div>
-            <div><dt>执行成功率排行</dt><dd>以当前范围内已提供的有效调用次数（含 0）计算中位数。优先选取调用次数严格超过中位数的 Skill，不足 10 项时从其余有调用且可计算成功率的 Skill 中补足。按成功率从低到高排列，同率按调用次数从少到多排列。</dd></div>
+            <div><dt>执行成功率排行</dt><dd>所选范围内调用次数大于 0 且执行成功率有效的 Skill 均参与排行。按执行成功率从低到高排列，同率按调用次数从少到多排列，取前 10 项。</dd></div>
           </dl>
         </details>
       </template>
@@ -165,19 +168,25 @@ onDeactivated(() => { detailTarget.value = null })
 
 <style scoped>
 .usage-dashboard { width: 100%; min-width: 0; padding: 0; container-type: inline-size; color: var(--color-text); font-family: var(--font-body); font-size: var(--text-sm, 13px); line-height: 1.5; }
-.usage-page-flow { display: grid; gap: var(--space-4, 16px); min-width: 0; }
+.usage-page-flow { display: grid; gap: var(--space-3, 12px); min-width: 0; }
 .usage-page-flow > * { margin-block: 0; }
 .usage-surface { min-width: 0; padding: var(--space-4, 16px); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-lg); background: var(--color-surface); }
 .usage-section { display: grid; align-content: start; gap: var(--space-4, 16px); }
-.usage-period { display: grid; gap: var(--space-2, 8px); }
-.usage-preview-select { width: 100%; max-width: 320px; min-width: 0; height: var(--control-height-sm, 32px); padding: 0 var(--space-2, 8px); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-text); font: inherit; }
-.usage-preview-select:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.usage-period { display: grid; gap: var(--space-2, 8px); padding: var(--space-3, 12px) var(--space-4, 16px); }
+.usage-view-tabs { border-bottom: 1px solid var(--color-border-subtle); }
+.usage-view-tabs :deep(button[role="tab"]) {
+  min-height: var(--control-height-md, 36px);
+  align-items: center;
+  padding-block: var(--space-1, 4px);
+}
+.usage-preview-field { width: var(--usage-preview-width, 200px); max-width: 100%; }
+.usage-dashboard :deep(.usage-preview-select) { width: 100%; max-width: 320px; min-width: 0; height: var(--control-height-md, 36px); padding-inline: var(--space-3, 12px); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-text); font: inherit; }
+.usage-dashboard :deep(.usage-preview-select:focus-visible) { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 .usage-period-main, .usage-quick-period { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2, 8px); }
-.usage-period-main { justify-content: space-between; gap: var(--space-3, 12px); }
-.usage-filter-label { margin-right: var(--space-1, 4px); font-weight: 500; }
+.usage-period-main { gap: var(--space-3, 12px) var(--space-6, 24px); }
 .usage-quick-period button { min-height: var(--control-height-sm, 32px); padding: var(--space-1, 4px) var(--space-3, 12px); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-text-secondary); font: inherit; cursor: pointer; white-space: nowrap; }
 .usage-quick-period button.selected { border-color: var(--color-primary-border); background: var(--color-primary-subtle); color: var(--color-primary); }
-.usage-date-range { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: var(--space-2, 8px); min-width: 0; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); }
+.usage-date-range { display: grid; margin-inline-start: auto; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: var(--space-2, 8px); min-width: 0; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); }
 .usage-date-range:focus-within { border-color: var(--color-primary); box-shadow: var(--focus-ring); }
 .usage-date-range > span { color: var(--color-text-tertiary); }
 .usage-period-hint { margin: 0; color: var(--color-text-secondary); font-size: var(--text-xs, 12px); }
@@ -197,8 +206,7 @@ onDeactivated(() => { detailTarget.value = null })
 .usage-definitions dt { color: var(--color-text); font-weight: 500; }
 .usage-definitions dd { margin: 0; line-height: 1.7; }
 @container (max-width: 719px) {
-  .usage-period-main { align-items: stretch; flex-direction: column; }
-  .usage-date-range { width: 100%; }
+  .usage-date-range { width: 100%; margin-inline-start: 0; }
   .usage-skill-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .usage-skill-filters > :first-child { grid-column: 1 / -1; }
 }

@@ -44,7 +44,7 @@ function fixture() {
       task: `分析${item.name}的当前业务信息`
     }))
   owner.permissions = scenarioPmPermissions(steps, ['lifecycle-package'])
-  const draft = withTrial({ id: 'lifecycle-package', ownerId: owner.id, name: '原版场景', description: '分析当前授权对象的情况', targetAudience: '运营人员', steps }, store.selectableSkills)
+  const draft = withTrial({ id: 'lifecycle-package', ownerId: owner.id, name: '原版场景', description: '分析当前授权对象的情况', englishName: 'test-scenario-package', targetAudience: '运营人员', steps }, store.selectableSkills)
   return { store, hub, draft }
 }
 

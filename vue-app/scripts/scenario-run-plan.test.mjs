@@ -49,10 +49,10 @@ test('uses connected order and retains the declared upstream even when storage a
   assert.equal(upstream(plan.steps[2]).some(source => source.nodeId === 'b' && source.status === 'pending'), true)
 })
 
-test('supports legacy array ordering and supplies duties without inventing optional requirements', () => {
+test('supports legacy array ordering and preserves configured duties without inventing optional requirements', () => {
   const legacy = ['b', 'a'].map(id => {
     const step = node(id)
-    for (const key of ['predecessorId', 'task', 'fixedRequirements', 'expectedOutput']) delete step[key]
+    for (const key of ['predecessorId', 'fixedRequirements', 'expectedOutput']) delete step[key]
     return step
   })
   const plan = buildPlan(packageOf(legacy), caller)
@@ -63,6 +63,17 @@ test('supports legacy array ordering and supplies duties without inventing optio
     assert.equal(step.expectedOutput, '')
   }
   assert.equal(upstream(plan.steps[1]).some(source => source.nodeId === 'b'), true)
+})
+
+test('legacy missing tasks block planning without creating invented duties or changing stored nodes', () => {
+  const item = packageOf()
+  delete item.steps[0].task
+  const before = structuredClone(item)
+  const plan = buildPlan(item, caller)
+  assert.equal(plan.status, 'blocked')
+  assert.deepEqual(plan.steps, [])
+  assert.match(plan.explanations.join('；'), /任务/)
+  assert.deepEqual(item, before)
 })
 
 for (const [name, fixture, actor, request] of [

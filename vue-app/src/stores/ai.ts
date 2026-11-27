@@ -6,6 +6,8 @@ import { defineStore } from 'pinia'
 import { ref, computed, watch } from 'vue'
 import { getGroupLabel, getPageLabel, pageIdToPath, useAppStore, type SkillApplicationReportData } from '@/stores/app'
 import { useScenarioSkillPackagesStore } from '@/stores/scenarioSkillPackages'
+import { useBusinessSkillsStore } from '@/stores/businessSkills'
+import { getScenarioBranchKey, resolveScenarioBranchRoutes } from '@/domain/scenarioBranchDecision.js'
 import { createAiUsageConsent } from '@/services/aiUsageConsent'
 import { STORAGE_KEYS, writeBooleanStorage } from '@/constants/storageKeys'
 import { createEmployeeCertificationReport } from '@/services/skillApplicationReport'
@@ -26,10 +28,11 @@ interface AttachedFile {
 }
 
 interface TaskAction {
-  type: 'report' | 'navigate' | 'skill' | 'prompt' | 'auth_approve' | 'auth_batch_approve' | 'auth_reject' | 'auth_task_decide' | 'skill_tune_confirm' | 'scenario_application_confirm' | 'scenario_application_cancel'
+  type: 'report' | 'navigate' | 'skill' | 'prompt' | 'auth_approve' | 'auth_batch_approve' | 'auth_reject' | 'auth_task_decide' | 'skill_tune_confirm' | 'scenario_application_confirm' | 'scenario_application_cancel' | 'scenario_application_branch'
   label: string
   value?: string
   decision?: TaskDecision
+  branchKey?: string
 }
 
 interface AiMessage {
@@ -189,6 +192,9 @@ interface PendingScenarioApplication {
   scope: string
   messageId: string
   expiresAt: number
+  matchedBranchKeys?: string[]
+  unknownDecisionIds?: string[]
+  preferPublished?: boolean
 }
 
 type ScenarioApplicationPreview = ReturnType<ReturnType<typeof useScenarioSkillPackagesStore>['applicationPreview']>
@@ -317,6 +323,8 @@ const QUERYABLE_SKILL_AUTH_SCENARIOS: QueryableSkillAuthScenario[] = [
 export const useAIStore = defineStore('ai', () => {
   // ---- 面板开关（对应 STATE.aiOpen）----
   const open        = ref(false)
+  // 工作区展开只改变呈现方式，不写入侧栏宽度或会话数据。
+  const workspaceExpanded = ref(false)
   const usageNoticeOpen = ref(false)
   const usageNoticeMode = ref<'consent' | 'review'>('consent')
   const usageAccount = useAppStore()
@@ -422,17 +430,26 @@ export const useAIStore = defineStore('ai', () => {
     return true
   }
 
-  // Opening the panel for a tour does not send a request or accept the notice.
+  // Opening the panel for a tour or a local rehearsal does not send an AI request.
   function _setPanelOpen(next: boolean) {
     open.value = next
 
     if (!next) {
+      workspaceExpanded.value = false
       panelWidth.value = AI_PANEL_DEFAULT_WIDTH
       autoCollapsedSidebar.value = false
     }
 
     writeBooleanStorage(STORAGE_KEYS.aiOpen, next)
   }
+
+  function setWorkspaceExpanded(expanded: boolean) {
+    workspaceExpanded.value = open.value && expanded
+  }
+
+  watch(open, (isOpen) => {
+    if (!isOpen) workspaceExpanded.value = false
+  }, { flush: 'sync' })
 
   // ===== 恢复 AI 状态（对应原 restoreAIState）=====
   function restoreState() {
@@ -450,6 +467,7 @@ export const useAIStore = defineStore('ai', () => {
 
   // ===== 设置面板宽度（对应 aiSetPanelWidth）=====
   function setPanelWidth(width: number, appStore?: AppStoreBridge, viewportWidth = window.innerWidth) {
+    if (workspaceExpanded.value) return panelWidth.value
     const maxW  = maxPanelWidth(viewportWidth)
     const nextW = Math.min(Math.max(width, AI_PANEL_DEFAULT_WIDTH), maxW)
     panelWidth.value = nextW
@@ -666,6 +684,7 @@ export const useAIStore = defineStore('ai', () => {
     const report = AI_REPORT_ARTIFACTS[id]
     const ownerMessage = messages.value.find(message => message.artifacts?.includes(id))
     if (!report || !ownerMessage || !appStore?.openTempTab) return
+    setWorkspaceExpanded(false)
     report.conversationId = localConvId.value
     report.messageId = ownerMessage.id || ''
     appStore.openTempTab(report)
@@ -673,13 +692,13 @@ export const useAIStore = defineStore('ai', () => {
 
   async function runTaskAction(action: TaskAction, pageId = '', context: AiRuntimeContext = {}) {
     if (!action) return
+    if (_isScenarioAction(action)) {
+      _resolveScenarioApplication(action)
+      return
+    }
     if (!usageConsent.hasAccepted(usageAccount.user)) {
       const pendingAction = JSON.parse(JSON.stringify(action)) as TaskAction
       _ensureUsageConsent(() => runTaskAction(pendingAction, pageId, context))
-      return
-    }
-    if (action.type === 'scenario_application_confirm' || action.type === 'scenario_application_cancel') {
-      _resolveScenarioApplication(action)
       return
     }
     if (action.type === 'report') {
@@ -855,15 +874,15 @@ export const useAIStore = defineStore('ai', () => {
     return { id: applicationAccount.user || '', permissions: applicationAccount.permissions }
   }
 
-  function _scenarioApplicationScope(packageId: string) {
+  function _scenarioApplicationScope(packageId: string, preferPublished = false) {
     return JSON.stringify({
       actor: _scenarioApplicationActor(),
-      package: useScenarioSkillPackagesStore().applicationPackage(packageId)
+      package: useScenarioSkillPackagesStore().applicationPackage(packageId, { preferPublished })
     })
   }
 
   function _isScenarioAction(action: TaskAction) {
-    return action.type === 'scenario_application_confirm' || action.type === 'scenario_application_cancel'
+    return action.type === 'scenario_application_confirm' || action.type === 'scenario_application_cancel' || action.type === 'scenario_application_branch'
   }
 
   function _expireHistoricalScenarioActions(message: AiMessage): AiMessage {
@@ -906,32 +925,80 @@ export const useAIStore = defineStore('ai', () => {
     return lines.filter(Boolean).join('\n\n')
   }
 
+  function _scenarioApplicationBranches(packageId: string, preferPublished = false) {
+    const runtime = useScenarioSkillPackagesStore().applicationPackage(packageId, { preferPublished })
+    return (runtime?.steps || []).filter(step => step.branchDecision && ['first-match', 'all-match'].includes(step.branchDecision.mode)).map(step => ({
+      id: step.id, name: step.name, mode: step.branchDecision!.mode,
+      branches: step.branchDecision!.branches.map((branch, index) => ({
+        key: getScenarioBranchKey(step.id, branch.targetId), targetId: branch.targetId,
+        label: `${index + 1}. ${runtime?.steps.find(target => target.id === branch.targetId)?.name || branch.targetId}`,
+        condition: branch.condition || '',
+        isDefault: branch.isDefault === true
+      }))
+    }))
+  }
+
+  function _scenarioBranchSelection(packageId: string, key: string, matchedBranchKeys: string[], preferPublished = false) {
+    const runtime = useScenarioSkillPackagesStore().applicationPackage(packageId, { preferPublished })
+    const groups = _scenarioApplicationBranches(packageId, preferPublished)
+    const routes = resolveScenarioBranchRoutes(runtime?.steps || [], matchedBranchKeys)
+    const lines = [
+      `### 技能包应用测试：${runtime?.name || ''}（${runtime?.version || ''}）`,
+      '选择本次模拟命中的条件。可同时命中多个条件；每个决策点按其匹配模式选择分支。两种模式均仅在无普通条件命中时走默认分支；未配置默认分支时跳过该分支范围。',
+      'POC 样例演示 · 条件选择仅用于本次模拟，不代表真实业务执行授权。'
+    ]
+    const actions: TaskAction[] = []
+    for (const group of groups) {
+      lines.push(`**${group.name} · ${group.mode === 'all-match' ? '全部匹配：执行所有命中的分支' : '首个匹配：按配置顺序只执行第一个命中的分支'}**`)
+      const decision = routes.decisions.find(item => item.sourceId === group.id)
+      if (decision) lines.push(decision.reason)
+      for (const branch of group.branches) {
+        lines.push(`- ${branch.label}：${branch.isDefault ? '默认分支' : branch.condition}（${(decision?.selectedTargetIds ?? (decision?.selectedTargetId ? [decision.selectedTargetId] : [])).includes(branch.targetId) ? '本次选择' : '本次不选择'}）`)
+        if (!branch.isDefault) actions.push({ type: 'scenario_application_branch',
+          label: `${matchedBranchKeys.includes(branch.key) ? '已命中' : '未命中'} · ${group.name} → ${branch.label}`,
+          value: key, branchKey: branch.key })
+      }
+    }
+    if (runtime?.requiresConfirmation) lines.push('请核对上述分支范围，再确认整个工作流的本次应用测试。')
+    actions.push({ type: 'scenario_application_confirm', label: runtime?.requiresConfirmation ? '确认并应用测试' : '开始应用测试', value: key },
+      { type: 'scenario_application_cancel', label: '取消测试', value: key })
+    return { text: lines.join('\n\n'), actionItems: actions }
+  }
+
   /** Explicitly local application rehearsal; ordinary AI chat and draft trials stay independent. */
-  function applyScenarioPackage(packageId: string): { ok: boolean, reason?: string } {
+  function applyScenarioPackage(packageId: string, options: { preferPublished?: boolean } = {}): { ok: boolean, reason?: string } {
     if (loading.value) return { ok: false, reason: 'AI 助手正在处理上一条消息，请完成后再应用技能包。' }
     const scenario = useScenarioSkillPackagesStore()
     const actor = _scenarioApplicationActor()
-    const eligibility = scenario.applicationEligibility(packageId, actor)
+    const preferPublished = options.preferPublished === true
+    if (preferPublished) {
+      const available = useBusinessSkillsStore().canUse(packageId)
+      if (!available.ok) return available
+    }
+    const eligibility = scenario.applicationEligibility(packageId, actor, { preferPublished })
     if (!eligibility.ok) return { ok: false, reason: eligibility.reasons.join('；') }
-    if (!_ensureUsageConsent(() => {
-      const result = applyScenarioPackage(packageId)
-      if (!result.ok) queueNotice.value = result.reason || '当前技能包无法应用，请重新检查。'
-    })) return { ok: true }
     _expireScenarioApplications('已选择新的应用测试，之前的确认已失效。')
-    toggleOpen(true)
-    const preview = scenario.applicationPreview(packageId, actor, {})
+    _setPanelOpen(true)
     _recordMessage('user', `应用场景技能包「${eligibility.name}」${eligibility.version}（${_scenarioApplicationVersionLabel(eligibility)}），进行 POC 样例测试。`)
     const key = _newMessageId('assistant')
-    const confirmation = preview.status === 'confirmation_required'
-    const message = _recordMessage('assistant', _scenarioApplicationText(preview), {
-      ...(confirmation ? { actionItems: [
-        { type: 'scenario_application_confirm', label: '确认并应用测试', value: key },
-        { type: 'scenario_application_cancel', label: '取消测试', value: key }
-      ] as TaskAction[] } : {})
-    })
-    if (confirmation && message?.id) {
-      pendingScenarioApplications.set(key, { packageId, conversationId: localConvId.value,
-        scope: _scenarioApplicationScope(packageId), messageId: message.id, expiresAt: Date.now() + 15 * 60 * 1000 })
+    if (_scenarioApplicationBranches(packageId, preferPublished).length) {
+      const selection = _scenarioBranchSelection(packageId, key, [], preferPublished)
+      const message = _recordMessage('assistant', selection.text, { actionItems: selection.actionItems })
+      if (message?.id) pendingScenarioApplications.set(key, { packageId, conversationId: localConvId.value,
+        scope: _scenarioApplicationScope(packageId, preferPublished), messageId: message.id, expiresAt: Date.now() + 15 * 60 * 1000, matchedBranchKeys: [], unknownDecisionIds: [], ...(preferPublished ? { preferPublished: true } : {}) })
+    } else {
+      const preview = scenario.applicationPreview(packageId, actor, preferPublished ? { preferPublished: true } : {})
+      const confirmation = preview.status === 'confirmation_required'
+      const message = _recordMessage('assistant', _scenarioApplicationText(preview), {
+        ...(confirmation ? { actionItems: [
+          { type: 'scenario_application_confirm', label: '确认并应用测试', value: key },
+          { type: 'scenario_application_cancel', label: '取消测试', value: key }
+        ] as TaskAction[] } : {})
+      })
+      if (confirmation && message?.id) {
+        pendingScenarioApplications.set(key, { packageId, conversationId: localConvId.value,
+          scope: _scenarioApplicationScope(packageId, preferPublished), messageId: message.id, expiresAt: Date.now() + 15 * 60 * 1000, ...(preferPublished ? { preferPublished: true } : {}) })
+      }
     }
     return { ok: true }
   }
@@ -940,7 +1007,7 @@ export const useAIStore = defineStore('ai', () => {
     const key = action.value || '', pending = pendingScenarioApplications.get(key)
     if (!pending || pending.conversationId !== localConvId.value) return
     const message = messages.value.find(item => item.id === pending.messageId)
-    if (!message?.actionItems?.some(item => item.type === action.type && item.value === key)) return
+    if (!message?.actionItems?.some(item => item.type === action.type && item.value === key && item.branchKey === action.branchKey)) return
     pendingScenarioApplications.delete(key)
     message.actionItems = message.actionItems.filter(item => !_isScenarioAction(item))
     if (action.type === 'scenario_application_cancel') {
@@ -948,14 +1015,34 @@ export const useAIStore = defineStore('ai', () => {
       _persistConversation()
       return
     }
-    if (Date.now() >= pending.expiresAt || pending.scope !== _scenarioApplicationScope(pending.packageId)) {
+    if (Date.now() >= pending.expiresAt || pending.scope !== _scenarioApplicationScope(pending.packageId, pending.preferPublished)
+      || (pending.preferPublished && !useBusinessSkillsStore().canUse(pending.packageId).ok)) {
       message.text += '\n\n本次确认已失效，技能包版本、状态或权限可能已变化，请重新应用后核对。'
       _persistConversation()
       return
     }
-    // Recheck current published state and permissions; this ticket only supplies workflow confirmation.
-    const preview = useScenarioSkillPackagesStore().applicationPreview(pending.packageId, _scenarioApplicationActor(), { workflowConfirmed: true })
-    message.text += '\n\n已确认本次工作流的 POC 测试范围。'
+    if (action.type === 'scenario_application_branch') {
+      if (!action.branchKey || !pending.matchedBranchKeys) return
+      const matched = pending.matchedBranchKeys.includes(action.branchKey)
+        ? pending.matchedBranchKeys.filter(item => item !== action.branchKey) : [...pending.matchedBranchKeys, action.branchKey]
+      // Rotating the ticket prevents a confirmation for the previous branch scope being replayed.
+      const nextKey = _newMessageId('assistant')
+      const selection = _scenarioBranchSelection(pending.packageId, nextKey, matched, pending.preferPublished)
+      message.text = selection.text
+      message.actionItems = selection.actionItems
+      pendingScenarioApplications.set(nextKey, { ...pending, matchedBranchKeys: matched, unknownDecisionIds: [] })
+      _persistConversation()
+      return
+    }
+    // Recheck current state and permissions; branch evidence is only local simulated input.
+    const scenario = useScenarioSkillPackagesStore()
+    const requiresConfirmation = scenario.applicationPackage(pending.packageId, { preferPublished: pending.preferPublished })?.requiresConfirmation === true
+    const preview = scenario.applicationPreview(pending.packageId, _scenarioApplicationActor(), {
+      workflowConfirmed: requiresConfirmation,
+      ...(pending.matchedBranchKeys ? { matchedBranchKeys: [...pending.matchedBranchKeys], unknownDecisionIds: [...(pending.unknownDecisionIds || [])] } : {}),
+      ...(pending.preferPublished ? { preferPublished: true } : {})
+    })
+    message.text += requiresConfirmation ? '\n\n已确认本次工作流的 POC 测试范围。' : '\n\n已按所选分支开始本次 POC 测试。'
     _recordMessage('assistant', _scenarioApplicationText(preview))
   }
 
@@ -2133,7 +2220,8 @@ ${reply || _reportIntentReply(payload)}
   }
 
   return {
-    open, usageNoticeOpen, usageNoticeMode, reviewUsageNotice, dismissUsageNotice, acceptUsageNotice,
+    open, workspaceExpanded, setWorkspaceExpanded,
+    usageNoticeOpen, usageNoticeMode, reviewUsageNotice, dismissUsageNotice, acceptUsageNotice,
     convId, localConvId, messages, loading,
     queuedMessages, queueNotice, taskLogs, activityItems, skillTuneConfirmation,
     panelWidth, autoCollapsedSidebar,

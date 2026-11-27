@@ -47,7 +47,7 @@ function mount(component, props, pinia, emit = () => {}) {
   return { state, exposed }
 }
 
-async function flow() {
+async function flow({ fillTasks = true } = {}) {
   const pinia = createPinia()
   setActivePinia(pinia)
   const account = useAppStore()
@@ -87,6 +87,13 @@ async function flow() {
   assert.equal(composer.connectNodes(create.chain.value[0].id, create.chain.value[1].id), true)
   await nextTick()
   assert.ok(create.chain.value.every(step => step.task === '' && step.expectedOutput === ''), 'ordinary additions must keep task and expected output inputs empty')
+  if (fillTasks) {
+    for (const [index, step] of create.chain.value.entries()) {
+      composer.selectStep(step.id)
+      composer.updateSelectedStep({ task: `分析节点 ${index + 1} 对应的业务数据，输出查询与分析结果。` })
+      await nextTick()
+    }
+  }
   return { pinia, account, store, create, composer, trial, events, trialEvents }
 }
 
@@ -104,13 +111,17 @@ async function renderTrial(current) {
   return renderToString(app)
 }
 
-test('ordinary linked nodes use published tasks and return one valid and one invalid data sample', async () => {
-  const { create, trial } = await flow()
+test('ordinary linked nodes require explicit tasks before returning one valid and one invalid sample', async () => {
+  const { create, composer, trial } = await flow({ fillTasks: false })
   const raw = copy(create.chain.value)
-  const draft = create.currentDraft()
-  assert.deepEqual(draft.steps.map(step => step.task), skillIds.map(id => create.publishedSkills.value.find(skill => skill.id === id).description))
-  assert.deepEqual(copy(create.chain.value), raw, 'resolving default tasks cannot populate or mutate configuration inputs')
-  create.goNext()
+  assert.ok(create.currentDraft().steps.every(step => step.task === ''))
+  create.goNext(); create.goNext()
+  assert.equal(create.activeStep.value, 2, 'blank tasks cannot advance to trial')
+  assert.match(create.validationErrors.value.join(' '), /本节点任务/)
+  assert.deepEqual(copy(create.chain.value), raw, 'validation cannot fill a task from Skill descriptions')
+  for (const step of create.chain.value) {
+    composer.selectStep(step.id); composer.updateSelectedStep({ task: `分析 ${step.name} 对应的业务数据并输出结果。` }); await nextTick()
+  }
   create.goNext()
   assert.equal(create.activeStep.value, 3)
   await trial.runTrial()
@@ -158,7 +169,7 @@ test('repairing the failed output contract retains guidance, requires rerun, and
   assert.deepEqual(copy(create.testReport.value), report)
   composer.updateSelectedStep({ expectedOutput: '输出总人数、已认证人数和待补材料人数。' })
   await nextTick()
-  assert.equal(create.chain.value[1].task, '', 'using the published task is independent of editing the failed output contract')
+  assert.equal(create.chain.value[1].task, report.nodes[1].task, 'editing output requirements retains the explicit node task')
   assert.equal(create.isTestCurrent.value, false)
   assert.equal(trial.stale.value, true)
   assert.equal(create.trialGate.value.ok, false)
@@ -322,7 +333,7 @@ test('retry shows a running state, ignores duplicate clicks, and replaces retain
   const current = await flow()
   const { create, trial, trialEvents } = current
   await startTrial(current)
-  const failedReport = copy(create.testReport.value)
+  assert.ok(create.testReport.value.nodes.some(node => node.status === 'blocked'))
   const eventStart = trialEvents.length
   const firstClick = trial.runTrial()
   const repeatedClick = trial.runTrial()
@@ -330,11 +341,8 @@ test('retry shows a running state, ignores duplicate clicks, and replaces retain
   assert.equal(trial.running.value, true, 'running must stay visible for a rendered frame after the click')
   assert.equal(create.trialRunning.value, true)
   assert.equal(trial.locked.value, true)
-  assert.deepEqual(copy(create.testReport.value), failedReport, 'the previous report must remain available while retrying')
+  assert.equal(create.testReport.value, null, 'retry invalidates submit evidence until every simulated node finishes')
   assert.match(await renderTrial(current), /<button\b[^>]*data-trial-run[^>]*disabled[^>]*>正在试运行…<\/button>/)
-  const editCount = trialEvents.filter(([event]) => event === 'edit-chain').length
-  trial.returnToChain(failedReport.nodes[1].id)
-  assert.equal(trialEvents.filter(([event]) => event === 'edit-chain').length, editCount, 'return navigation is locked while running')
   create.goPrevious()
   assert.equal(create.activeStep.value, 3)
   await Promise.all([firstClick, repeatedClick])
@@ -342,7 +350,8 @@ test('retry shows a running state, ignores duplicate clicks, and replaces retain
   const emitted = trialEvents.slice(eventStart)
   assert.deepEqual(emitted.filter(([event]) => event === 'running').map(([, value]) => value), [true, false])
   assert.equal(emitted.filter(([event]) => event === 'update:modelValue').length, 1)
-  assert.equal(emitted.filter(([event]) => event === 'update:report').length, 1)
+  assert.equal(emitted.filter(([event, report]) => event === 'update:report' && report).length, 1)
+  assert.equal(emitted.filter(([event, report]) => event === 'update:report' && report === null).length, 1)
   assert.equal(trial.running.value, false)
   assert.equal(create.trialRunning.value, false)
   assert.deepEqual(create.testReport.value.nodes.map(node => node.status), ['completed', 'completed'])
@@ -352,21 +361,23 @@ test('retry shows a running state, ignores duplicate clicks, and replaces retain
   assert.doesNotMatch(html, /本轮存在错误，不能提交/)
 })
 
-test('a whitespace task inherits the matching published description without replacing explicit node tasks', async () => {
+test('a whitespace task remains blank and blocks trial without replacing other explicit tasks', async () => {
   const { create } = await flow()
   create.chain.value[0].task = ' \n\t '
   create.chain.value[1].task = '仅统计本月已认证员工，并按部门汇总。'
   await nextTick()
   const raw = copy(create.chain.value)
   const draft = create.currentDraft()
-  assert.equal(draft.steps[0].task, create.publishedSkills.value.find(skill => skill.id === skillIds[0]).description)
+  assert.equal(draft.steps[0].task, '')
+  assert.equal(create.validateStep(2), false)
+  assert.match(create.validationErrors.value.join(' '), /本节点任务/)
   assert.equal(draft.steps[1].task, raw[1].task)
   assert.deepEqual(copy(create.chain.value), raw)
 })
 
 for (const invalid of ['missing catalog entry', 'different published version', 'missing published description', 'blank published description']) {
   test(`an empty task cannot inherit an unsafe fallback from ${invalid}`, async () => {
-    const { create, trial } = await flow()
+    const { create, trial } = await flow({ fillTasks: false })
     const catalog = create.publishedSkills.value
     const index = catalog.findIndex(skill => skill.id === skillIds[0])
     const skill = catalog[index]
@@ -383,3 +394,17 @@ for (const invalid of ['missing catalog entry', 'different published version', '
     assert.equal(create.trialGate.value.ok, false)
   })
 }
+
+
+test('editing scene configuration preserves an explicit optional request and never fills a blank one', async () => {
+  const { create } = await flow()
+  create.testRequest.value.input = '仅分析本周认证情况'
+  create.form.value.description = '调整适用范围'
+  create.chain.value[0].task = '核对本周业务数据'
+  await nextTick()
+  assert.equal(create.testRequest.value.input, '仅分析本周认证情况')
+  create.testRequest.value.input = ''
+  create.form.value.targetAudience = '企业运营人员'
+  await nextTick()
+  assert.equal(create.testRequest.value.input, '')
+})

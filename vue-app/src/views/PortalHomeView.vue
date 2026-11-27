@@ -7,7 +7,7 @@
         <div class="page-title">联想门户工作台</div>
         <div class="page-desc">统一承载运营看板、业务后台、风险审核与 AI 助手能力，让团队在一个入口完成查询、分析、处理和协作。</div>
         <div class="portal-home-actions">
-          <button class="btn btn-secondary" @click="openSkillManager">管理技能包</button>
+          <button class="btn btn-secondary" data-onboarding="skill-packages" @click="openSkillManager">管理技能包</button>
           <button class="btn btn-secondary" @click="requestOnboardingGuide('home')">新手指引</button>
           <button class="btn btn-primary" @click="router.push('/agent/skill-create')">创建 Skill</button>
         </div>
@@ -40,7 +40,7 @@
           <button class="btn btn-secondary btn-sm" @click="router.push('/dashboard/overview')">进入运营总览</button>
         </div>
         <div class="portal-home-entry-list">
-          <button @click="router.push('/employee/overview')"><i>01</i><b>在职员工管理</b><span>职场员工概览、职场员工审核、认证方式分布</span></button>
+          <button @click="router.push('/employee/overview')"><i>01</i><b>{{ MENU_TREE.employee.displayLabel || MENU_TREE.employee.label }}</b><span>职场员工概览、职场员工审核、认证方式分布</span></button>
           <button @click="router.push('/dashboard/overview')"><i>02</i><b>乐享运营</b><span>经营指标、流量质量、GMV 分析</span></button>
           <button @click="router.push('/lead/dashboard')"><i>03</i><b>企业客户管理</b><span>线索看板、线索池和分配跟进</span></button>
         </div>
@@ -63,7 +63,7 @@
 import { onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAIStore } from '@/stores/ai'
-import { useAppStore } from '@/stores/app'
+import { MENU_TREE, useAppStore } from '@/stores/app'
 import { ensureNativeWorkbenchRuntime } from '@/adapters/legacyWorkbench/nativeWorkbenchRuntime'
 import { requestOnboardingGuide } from '@/composables/useWorkbenchOnboarding'
 

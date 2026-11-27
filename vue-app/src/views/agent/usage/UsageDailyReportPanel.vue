@@ -2,6 +2,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import SectionHeader from '@/components/content/SectionHeader.vue'
 import FilterField from '@/components/content/FilterField.vue'
+import FilterSelect from '@/components/content/FilterSelect.vue'
 import DataTable from '@/components/content/DataTable.vue'
 import ListSurface from '@/components/content/ListSurface.vue'
 import Pagination from '@/components/content/Pagination.vue'
@@ -51,10 +52,10 @@ watch(() => [props.allowGlobal, props.currentCreatorId], () => { reset(); detail
     <p class="daily-source-note" data-flow-role="notice">Skill统计已剔除 {{ EXCLUDED_USAGE_CREATOR_IDS.join('、') }} 和未标注创建人关联的Skill，调用量、质量、排行、明细按同一范围重算。用户活跃、Query、任务及首字时长为独立的平台汇总。日报缺少完整的线上开启清单与创建归属，剔除后的Skill总量、新增及调用率暂不可得，显示“—”。</p>
     <UsageOverviewContent v-if="view === 'overview' || view === 'rankings'" source="daily" :start-date="startDate" :end-date="endDate" :allow-global="allowGlobal" :current-creator-id="currentCreatorId" @open-skill="openDetail('skills', $event)" @open-creator="openDetail('creators', $event)" @view-skills="emit('show-skills')" @view-creators="emit('show-creators')" />
     <template v-else-if="(view === 'skills' && allowGlobal) || view === 'creators'">
-      <section class="daily-filter daily-surface" data-flow-role="filters" :aria-label="creators ? '日报创建人筛选' : '日报Skill筛选'">
-        <FilterField :label="creators ? '搜索创建人' : '搜索Skill'"><input v-model="search" type="search" :placeholder="creators ? '创建人 IT Code' : 'Skill名称 / ID / 创建人'" /></FilterField>
-        <FilterField label="所属菜单"><select v-model="module"><option value="all">全部菜单</option><option v-for="item in USAGE_DAILY_MODULES" :key="item" :value="item">{{ item }}</option></select></FilterField>
-        <button type="button" class="btn btn-secondary" @click="reset">重置</button>
+      <section data-filter-layout data-filter-inline-actions class="daily-filter daily-surface standard-filter-surface" data-flow-role="filters" :aria-label="creators ? '日报创建人筛选' : '日报Skill筛选'">
+        <FilterField data-filter-condition layout="placeholder" :label="creators ? '搜索创建人' : '搜索Skill'"><input v-model="search" type="search" :placeholder="creators ? '创建人 IT Code' : 'Skill名称 / ID / 创建人'" /></FilterField>
+        <FilterField data-filter-condition layout="placeholder" label="所属菜单"><FilterSelect v-model="module" label="所属菜单"><option value="all">全部</option><option v-for="item in USAGE_DAILY_MODULES" :key="item" :value="item">{{ item }}</option></FilterSelect></FilterField>
+        <div data-filter-actions><button type="button" class="btn btn-secondary" @click="reset">重置</button></div>
       </section>
       <p v-if="analysis.quality.detailCoveragePartial" class="daily-source-note" data-flow-role="notice">所选周期包含未提供 Skill 明细的日期。以下仅汇总 {{ analysis.quality.detailCoverageStart }} 至 {{ analysis.quality.detailCoverageEnd }} 内已有明细，未覆盖日期不当作零调用。</p>
       <p class="daily-muted" data-flow-role="notice">{{ creators ? '创建人数据为其创建 Skill 的使用贡献，不是本人调用。创建总量为本人名下线上开启的 Skill 数（含未调用），日报未提供完整开启清单，暂显示“—”；被调用Skill数按所选周期、菜单内调用大于0的Skill去重。Skill调用率=被调用Skill数÷创建总量，分母不可得时显示“—”。' : '使用人数仅在单天单个 Skill 可得；跨日无法去重时显示“—”。仅统计已明确创建人归属且未被剔除的Skill。' }}执行成功率与用户反馈分开展示，不合成为质量评分。</p>
@@ -73,12 +74,17 @@ watch(() => [props.allowGlobal, props.currentCreatorId], () => { reset(); detail
     </template>
     <details v-if="allowGlobal" class="daily-surface daily-definitions" data-flow-role="notice"><summary>日报来源、口径与数据范围</summary>
       <p>来源：{{ USAGE_DAILY_SOURCE.filename }} · 核心概览 {{ USAGE_DAILY_SOURCE.overviewRange.startDate }} 至 {{ USAGE_DAILY_SOURCE.overviewRange.endDate }}，Skill 明细 {{ USAGE_DAILY_SOURCE.detailRange.startDate }} 至 {{ USAGE_DAILY_SOURCE.detailRange.endDate }} · 当前为已导入快照</p>
-      <p v-if="USAGE_DAILY_SOURCE.detailHistory">Skill 明细：{{ USAGE_DAILY_SOURCE.reportDetailRange.startDate }} 至 {{ USAGE_DAILY_SOURCE.reportDetailRange.endDate }} 来自最新日报，{{ USAGE_DAILY_SOURCE.detailHistory.startDate }} 至 {{ USAGE_DAILY_SOURCE.detailHistory.endDate }} 沿用 {{ USAGE_DAILY_SOURCE.detailHistory.filename }}。</p>
+      <p v-if="USAGE_DAILY_SOURCE.reportDetailRange">
+        Skill 明细：{{ USAGE_DAILY_SOURCE.reportDetailRange.startDate }} 至 {{ USAGE_DAILY_SOURCE.reportDetailRange.endDate }} 来自最新日报。
+        <template v-for="history in USAGE_DAILY_SOURCE.detailHistory" :key="history.startDate">
+          {{ history.startDate }}{{ history.endDate === history.startDate ? '' : ` 至 ${history.endDate}` }} 沿用 {{ history.filename }}。
+        </template>
+      </p>
       <p>当前为邮件日报快照，尚未接入邮件自动同步。核心概览含 {{ USAGE_DAILY_SOURCE.counts.overviewRows }} 天数据，Skill 明细含 {{ USAGE_DAILY_SOURCE.counts.detailRows }} 条日统计，涉及 {{ USAGE_DAILY_SOURCE.counts.skills }} 个 Skill，完整资产清单未提供。页面仅统计剔除指定创建人后的 Skill 数据，缺失名称用 ID 展示，缺失菜单仍保留。</p>
       <p>DAU / WAU / MAU与授权用户取截止日原表值，跨日人数不能直接相加；按创建人剔除后的线上开启Skill总量、新增和创建总量无法从附件恢复，保持缺失。创建人跨Skill去重人数无法恢复。运行成功不等于业务已解决，好评率仅代表已收到的赞踩。</p>
       <p>任务按traceId去重，任务成功按日报定义为最终结果正确且任务内Skill调用成功；Skill执行成功率按执行成功次数/总执行次数。首字等待按每日均值和Query数加权估算，原均值已四舍五入；无问答时留空，不能当0秒。</p>
       <p>Skill调用统计从剔除后的日期×Skill明细重算，原始日报保留用于溯源；未能与原始调用量对账的日期保留缺失。日报不含逐次调用日志、用户清单、输入输出或运行耗时。</p>
-      <p>执行成功率排行以当前范围内已提供的有效调用次数（含 0）计算中位数。优先选取调用次数严格超过中位数的 Skill，不足 10 项时从其余有调用且可计算成功率的 Skill 中补足。按成功率从低到高排列，同率按调用次数从少到多排列。</p>
+      <p>执行成功率排行纳入所选范围内调用次数大于 0 且执行成功率有效的 Skill。按执行成功率从低到高排列，同率按调用次数从少到多排列，取前 10 项。</p>
     </details>
     <UsageDailyDetails v-if="detailTarget && canOpenDetail(detailTarget.dimension, detailTarget.id)" :key="`${detailTarget.dimension}-${detailTarget.id}`" :dimension="detailTarget.dimension" :target-id="detailTarget.id" :start-date="startDate" :end-date="endDate" :module="view === 'overview' || view === 'rankings' ? 'all' : module" :search="view === 'overview' || view === 'rankings' ? '' : search" :creator-scope-id="allowGlobal ? undefined : currentCreatorId || '__unauthorized__'" @close="detailTarget = null" />
   </div>
@@ -88,15 +94,11 @@ watch(() => [props.allowGlobal, props.currentCreatorId], () => { reset(); detail
 .daily-panel { display: grid; gap: var(--space-4, 16px); min-width: 0; container-type: inline-size; }
 .daily-surface { min-width: 0; padding: var(--space-4, 16px); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-lg); background: var(--color-surface); }
 .daily-section { display: grid; align-content: start; gap: var(--space-4, 16px); }
-.daily-source-note { margin: 0; padding: var(--space-3, 12px) var(--space-4, 16px); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-md); background: var(--color-bg-subtle); color: var(--color-text-secondary); font-size: var(--text-xs, 12px); }
+.daily-source-note { margin: 0; padding: var(--space-3, 12px) var(--space-4, 16px); border: 1px solid var(--color-primary-border); border-radius: var(--radius-md); background: var(--color-primary-subtle); color: var(--color-text-secondary); font-size: var(--text-xs, 12px); line-height: 1.65; }
 .daily-muted, .daily-meta { margin: 0; color: var(--color-text-secondary); font-size: var(--text-xs, 12px); line-height: 1.65; overflow-wrap: anywhere; }
 .daily-name { font-weight: 500; overflow-wrap: anywhere; }
 .daily-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-3, 12px); }
 .daily-toolbar > button { flex: none; }
-.daily-filter { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3, 12px); }
-.daily-filter > :first-child { flex: 1 1 240px; }
-.daily-filter > :nth-child(2) { flex: 1 1 180px; }
-.daily-filter input, .daily-filter select { box-sizing: border-box; width: 100%; min-width: 0; height: 28px; padding: 0 var(--space-2, 8px); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-text); font: inherit; }
 .daily-link { padding: var(--space-1, 4px); border: 0; background: transparent; color: var(--color-primary); font: inherit; cursor: pointer; white-space: nowrap; }
 .daily-definitions { color: var(--color-text-secondary); font-size: var(--text-xs, 12px); line-height: 1.75; }
 .daily-definitions summary { color: var(--color-text); cursor: pointer; font-weight: 500; }

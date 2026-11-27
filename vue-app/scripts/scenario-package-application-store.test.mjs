@@ -28,18 +28,28 @@ function fixture() {
   useAppStore().permissions = []
   const hub = useSkillHubStore()
   const store = useScenarioSkillPackagesStore()
-  const item = store.packages.find(item => item.status === 'published' && item.health.status === 'upgrade_required')
+  const item = store.packages.find(item => item.status === 'published' && item.health.status === 'healthy')
   assert.ok(item)
   return { hub, store, item, caller: callerFor(item) }
 }
 function save(items) { data.set(key, JSON.stringify({ schemaVersion: 2, packages: copy(items), seededOwners: ['pm-li'] })) }
 
-test('use-only application of the seeded upgrade example preserves exact historical versions', () => {
+test('a seeded pending upgrade stays blocked and keeps the historical version until maintained', () => {
+  const { store } = fixture()
+  const item = store.packages.find(item => item.status === 'published' && item.health.status === 'upgrade_required')
+  const caller = callerFor(item)
+  const before = copy(item)
+  assert.equal(store.applicationEligibility(item.id, caller).ok, false)
+  assert.equal(store.applicationPreview(item.id, caller).status, 'blocked')
+  assert.ok(store.findPackage(item.id).steps.some(step => step.pinnedVersion !== step.currentPublishedVersion))
+  assert.deepEqual(copy(store.findPackage(item.id)), before)
+})
+
+test('a use-only actor can apply a current healthy published package', () => {
   const { store, item, caller } = fixture()
   assert.equal(store.applicationEligibility(item.id, caller).ok, true)
   const result = store.applicationPreview(item.id, caller)
   assert.equal(result.status, 'completed', result.issues.join('；'))
-  assert.ok(result.nodes.some(node => node.skillId === 'workplace-segment-operations' && node.pinnedVersion === 'v1.1.0'))
   assert.ok(result.nodes.every(node => node.status !== 'completed' || node.output))
   assert.equal(result.executionPerformed, false)
 })

@@ -9,7 +9,11 @@ import { createRenderer, h, nextTick, reactive, ssrContextKey } from 'vue'
 const previous = { storage: globalThis.localStorage, window: globalThis.window }
 globalThis.localStorage = { getItem() { return null }, setItem() {}, removeItem() {} }
 const events = new EventTarget()
-globalThis.window = { addEventListener: events.addEventListener.bind(events), removeEventListener: events.removeEventListener.bind(events) }
+globalThis.window = {
+  location: new URL('https://leaibot.cn/admin-vue/'),
+  addEventListener: events.addEventListener.bind(events),
+  removeEventListener: events.removeEventListener.bind(events)
+}
 const host = createHttpServer()
 const server = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), logLevel: 'error', server: { middlewareMode: true, hmr: { server: host } } })
 const [{ default: Create }, { default: Composer }, { useAppStore }, { useAIStore }] = await Promise.all([

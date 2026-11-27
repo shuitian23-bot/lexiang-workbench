@@ -28,7 +28,7 @@ function fixture() {
   assert.ok(selected.every(Boolean), 'the screenshot Skills must come from the real selectable catalog')
   const draft = {
     id: 'catalog-retry', name: '运营查询与职场认证', ownerId: actor.id,
-    description: '汇总运营数据，再检查职场认证状态。', targetAudience: '运营人员',
+    description: '汇总运营数据，再检查职场认证状态。', englishName: 'test-scenario-package', targetAudience: '运营人员',
     steps: selected.map((skill, index) => createPinnedScenarioStep(skill, {
       id: `catalog-node-${index}`, predecessorId: index ? 'catalog-node-0' : null,
       task: skill.description, expectedOutput: ''

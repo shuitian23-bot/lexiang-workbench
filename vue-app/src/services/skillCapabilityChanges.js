@@ -396,7 +396,58 @@ function standardSkillActionCodes(item, actor, workflowStatus = workflowStatusOf
   ])]
 }
 
+export function canWithdrawSkillReview(item, actor) {
+  const user = actor?.user?.trim()
+  return Boolean(user && workflowStatusOf(item) === 'review'
+    && (user === item?.owner || user === item?.submittedBy))
+}
+
+export function skillReviewRevision(item) {
+  return item?.reviewRevision ?? 0
+}
+
+export function withdrawSkillReview(current, actor, expectedRevision, updatedAt = formatShanghaiMinute()) {
+  if (!current) throw new Error('未找到该 Skill，无法撤回审核申请。')
+  if (workflowStatusOf(current) !== 'review') throw new Error('当前已不是待审核状态，请刷新后查看。')
+  if (!canWithdrawSkillReview(current, actor)) throw new Error('只有本轮提交人或 Skill 负责人可以撤回审核申请。')
+  if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0
+    || expectedRevision !== skillReviewRevision(current)) {
+    throw new Error('审核申请已更新，当前操作已失效，请重新打开申请。')
+  }
+  const target = clone(current)
+  target.workflowStatus = 'draft'
+  if (target.editStatus || target.editVersion) target.editStatus = 'draft'
+  if (!['published', 'disabled'].includes(target.status)) {
+    target.status = 'draft'
+    target.statusText = '草稿'
+  }
+  target.submittedAt = undefined
+  target.submittedBy = undefined
+  target.reviewer = undefined
+  target.reviewTime = undefined
+  const rollback = target.capabilityUpdate?.task?.rollback
+  if (rollback) {
+    // A later scan failure must not restore the withdrawn review request.
+    rollback.workflowStatus = 'draft'
+    if (target.editStatus) rollback.editStatus = 'draft'
+  }
+  target.reviewRevision = expectedRevision + 1
+  target.updated = updatedAt
+  target.reviewNote = '已撤回到草稿，可继续编辑、评估并重新提交审核；线上版本不变。'
+  return target
+}
+
 export function resolveSkillHubAllowedActions(item, actor = {}) {
+  const actions = resolveBaseSkillHubAllowedActions(item, actor)
+    .filter(entry => entry.code !== 'withdraw_review' || canWithdrawSkillReview(item, actor))
+  if (canWithdrawSkillReview(item, actor) && !actions.some(entry => entry.code === 'withdraw_review')) {
+    const viewIndex = actions.findIndex(entry => entry.code === 'view')
+    actions.splice(viewIndex >= 0 ? viewIndex + 1 : 1, 0, action('withdraw_review'))
+  }
+  return actions
+}
+
+function resolveBaseSkillHubAllowedActions(item, actor) {
   const workflowStatus = workflowStatusOf(item)
   const updateStatus = item?.capabilityUpdate?.status || 'none'
   const canMaintain = item?.owner === actor.user

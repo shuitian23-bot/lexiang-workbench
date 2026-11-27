@@ -87,36 +87,43 @@ test('daily-report API preserves source aggregates without inventing deduplicate
   catch (error) { assert.fail(`The real daily-report API must exist: ${error.message}`) }
 
   await t.test('keeps the supplied source provenance and both distinct coverage ranges', () => {
-    assert.equal(api.USAGE_DAILY_SOURCE.filename, 'aiwork日报-20261124.xlsx')
-    assert.equal(api.USAGE_DAILY_SOURCE.sha256, 'a8259fbade7b18fc181c50bdc11ad80cdd54b4a542b26ef590fa48a759786097')
-    assert.deepEqual(api.USAGE_DAILY_SOURCE.reportDetailRange, { startDate: '2026-10-27', endDate: '2026-11-24' })
-    assert.deepEqual(api.USAGE_DAILY_SOURCE.detailRange, { startDate: '2026-10-08', endDate: '2026-11-24' })
-    assert.deepEqual(api.USAGE_DAILY_SOURCE.detailHistory, {
-      filename: 'aiwork日报-20261105.xlsx',
-      sha256: '681df3d465f49298ea73e9493d0d3cc389a0c1a1c1b6c3f93a5abc2586bcf080',
-      startDate: '2026-10-08', endDate: '2026-10-26', detailRows: 56,
-    })
-    assert.deepEqual(api.USAGE_DAILY_SOURCE.counts, { overviewRows: 99, detailRows: 267, skills: 86, creators: 15, unknownCreatorRows: 29, missingModuleRows: 48 })
+    assert.equal(api.USAGE_DAILY_SOURCE.filename, 'aiwork日报-20261125.xlsx')
+    assert.equal(api.USAGE_DAILY_SOURCE.sha256, 'd92b78631bdb75965bd9e240112a3b3dfd9bc8586b39ab53eb8e794f1a997e33')
+    assert.deepEqual(api.USAGE_DAILY_SOURCE.reportDetailRange, { startDate: '2026-10-28', endDate: '2026-11-25' })
+    assert.deepEqual(api.USAGE_DAILY_SOURCE.detailRange, { startDate: '2026-10-08', endDate: '2026-11-25' })
+    assert.deepEqual(api.USAGE_DAILY_SOURCE.detailHistory, [
+      {
+        filename: 'aiwork日报-20261105.xlsx',
+        sha256: '681df3d465f49298ea73e9493d0d3cc389a0c1a1c1b6c3f93a5abc2586bcf080',
+        startDate: '2026-10-08', endDate: '2026-10-26', detailRows: 56,
+      },
+      {
+        filename: 'aiwork日报-20261124.xlsx',
+        sha256: 'a8259fbade7b18fc181c50bdc11ad80cdd54b4a542b26ef590fa48a759786097',
+        startDate: '2026-10-27', endDate: '2026-10-27', detailRows: 17,
+      },
+    ])
+    assert.deepEqual(api.USAGE_DAILY_SOURCE.counts, { overviewRows: 100, detailRows: 289, skills: 94, creators: 15, unknownCreatorRows: 30, missingModuleRows: 51 })
     assert.equal(api.USAGE_DAILY_START_DATE, '2026-08-18')
-    assert.equal(api.USAGE_DAILY_END_DATE, '2026-11-24')
+    assert.equal(api.USAGE_DAILY_END_DATE, '2026-11-25')
     assert.equal(api.USAGE_DAILY_DEFINITIONS.length, 35)
   })
 
   await t.test('sums additive metrics but uses the cutoff snapshot and original rolling counts', () => {
     const report = api.getDailyOverview()
-    assert.equal(report.startDate, '2026-11-18')
-    assert.equal(report.endDate, '2026-11-24')
-    assert.deepEqual(report.windows, { login: { dau: 57, wau: 112, mau: 156 }, ai: { dau: 8, wau: 34, mau: 68 } })
-    for (const [key, expected] of Object.entries({ queries: 192, tasks: 136, taskSuccess: 118, taskFailed: 18, calls: 155, success: 136, failed: 19, newSkills: 0, totalUsers: 267, totalSkills: 152 })) assert.equal(report.summary[key], expected, key)
-    assert.equal(report.summary.asOfDate, '2026-11-24')
+    assert.equal(report.startDate, '2026-11-19')
+    assert.equal(report.endDate, '2026-11-25')
+    assert.deepEqual(report.windows, { login: { dau: 69, wau: 119, mau: 162 }, ai: { dau: 13, wau: 38, mau: 70 } })
+    for (const [key, expected] of Object.entries({ queries: 253, tasks: 181, taskSuccess: 158, taskFailed: 23, calls: 199, success: 176, failed: 23, newSkills: 0, totalUsers: 270, totalSkills: 152 })) assert.equal(report.summary[key], expected, key)
+    assert.equal(report.summary.asOfDate, '2026-11-25')
     assert.equal(report.summary.loginUsers, null)
     assert.equal(report.summary.aiUsers, null)
     assert.equal(report.summary.calledSkills, null)
-    assert.equal(report.dailyRows.at(-1).loginWauRate, 0.4195)
-    assert.equal(report.dailyRows.at(-1).aiWauRate, 0.1273)
-    assert.equal(report.summary.taskSuccessRate, 118 / 136)
-    assert.equal(report.summary.successRate, 136 / 155)
-    assert.ok(Math.abs(report.summary.firstTokenSeconds - 6.443958333333334) < 1e-12)
+    assert.equal(report.dailyRows.at(-1).loginWauRate, 0.4407)
+    assert.equal(report.dailyRows.at(-1).aiWauRate, 0.1407)
+    assert.equal(report.summary.taskSuccessRate, 158 / 181)
+    assert.equal(report.summary.successRate, 176 / 199)
+    assert.ok(Math.abs(report.summary.firstTokenSeconds - 5.434584980237155) < 1e-12)
     assert.equal(report.quality.firstTokenEstimated, true)
     assert.equal(report.quality.missingQueryCount, 0)
   })
@@ -262,20 +269,21 @@ test('daily-report API preserves source aggregates without inventing deduplicate
   })
 
   await t.test('reconciles historical and latest detail, accepting zero-call dates without rows', () => {
-    const report = api.getDailyOverview({ startDate: '2026-10-08', endDate: '2026-11-24' })
-    assert.equal(report.reconciliation.length, 48)
+    const report = api.getDailyOverview({ startDate: '2026-10-08', endDate: '2026-11-25' })
+    assert.equal(report.reconciliation.length, 49)
     assert.ok(report.reconciliation.every(row => row.matches))
     assert.equal(report.reconciliation.find(row => row.date === '2026-10-11').detailCalls, 0)
     assert.equal(report.reconciliation.find(row => row.date === '2026-10-26').detailCalls, 20)
     assert.equal(report.reconciliation.find(row => row.date === '2026-10-27').detailCalls, 44)
     assert.equal(report.reconciliation.find(row => row.date === '2026-11-24').detailCalls, 24)
+    assert.equal(report.reconciliation.find(row => row.date === '2026-11-25').detailCalls, 69)
     const custom = api.createDailyReportApi({ overviewRows: [{ date: '2026-11-05', calls: 5, queries: 0 }], detailRows: [{ date: '2026-11-05', skillId: 'one', calls: 3 }] }).getDailyOverview({ startDate: '2026-11-05', endDate: '2026-11-05' })
     assert.equal(custom.reconciliation[0].delta, -2)
     assert.equal(custom.reconciliation[0].matches, false)
   })
 
   await t.test('rejects malformed, reversed and out-of-range windows without stale snapshots', () => {
-    for (const [startDate, endDate] of [['2026-02-30', '2026-11-05'], ['2026-11-05', '2026-11-04'], ['2026-08-01', '2026-11-05'], ['2026-11-24', '2026-11-25']]) {
+    for (const [startDate, endDate] of [['2026-02-30', '2026-11-05'], ['2026-11-05', '2026-11-04'], ['2026-08-01', '2026-11-05'], ['2026-11-25', '2026-11-26']]) {
       const overview = api.getDailyOverview({ startDate, endDate })
       assert.deepEqual(overview.dailyRows, [])
       assert.equal(overview.summary.totalUsers, null)
@@ -304,8 +312,8 @@ test('daily-report API preserves source aggregates without inventing deduplicate
     const report = api.getDailyOverview()
     report.dailyRows[0].queries = -1
     report.summary.totalUsers = -1
-    assert.equal(api.getDailyOverview().dailyRows[0].queries, 19)
-    assert.equal(api.getDailyOverview().summary.totalUsers, 267)
+    assert.equal(api.getDailyOverview().dailyRows[0].queries, 49)
+    assert.equal(api.getDailyOverview().summary.totalUsers, 270)
     const details = api.getDailyAnalysis()
     details.dailyRows[0].name = 'changed'
     assert.notEqual(api.getDailyAnalysis().dailyRows[0].name, 'changed')
@@ -315,13 +323,13 @@ test('daily-report API preserves source aggregates without inventing deduplicate
 test('published daily API consistently removes excluded Skill data from overview, lists, filters and exports', async () => {
   const api = await import('../src/domain/usageDailyReport.js')
   const report = api.getDailyAnalysis()
-  assert.equal(report.summary.calls, 71)
-  assert.equal(report.summary.success, 67)
-  assert.equal(report.creators.length, 7)
-  assert.equal(report.skills.length, 17)
+  assert.equal(report.summary.calls, 106)
+  assert.equal(report.summary.success, 98)
+  assert.equal(report.creators.length, 8)
+  assert.equal(report.skills.length, 30)
   const excludedCreators = ['xinghy4', 'yuanming3', 'yanxw1', 'unattributed']
   assert.ok(report.dailyRows.every(row => row.creatorKnown && !excludedCreators.includes(row.creatorId)))
-  assert.equal(report.trend.reduce((sum, row) => sum + row.calls, 0), 71)
+  assert.equal(report.trend.reduce((sum, row) => sum + row.calls, 0), 106)
   assert.equal(api.getDailyOverview().summary.calls, report.summary.calls)
   assert.equal(api.getDailyOverview().summary.totalSkills, null)
   assert.equal(api.getDailyOverview().summary.newSkills, null)
@@ -329,8 +337,8 @@ test('published daily API consistently removes excluded Skill data from overview
   for (const creatorId of excludedCreators) {
     assert.deepEqual(api.getDailyAnalysis({ creatorId }).dailyRows, [])
   }
-  assert.equal(api.getDailyOverview().summary.queries, 192)
-  assert.equal(api.getDailyOverview().summary.tasks, 136)
+  assert.equal(api.getDailyOverview().summary.queries, 253)
+  assert.equal(api.getDailyOverview().summary.tasks, 181)
   for (const skillId of ['chatbi-analysis', 'data-query', 'pg-data-query', 'all-data-analysis', 'operation-overview']) {
     assert.deepEqual(api.getDailyAnalysis({ skillId }).dailyRows, [])
   }
@@ -341,10 +349,10 @@ test('published daily API consistently removes excluded Skill data from overview
   const full = api.getDailyAnalysis({ startDate: '2026-10-08', endDate: '2026-11-05' })
   assert.equal(full.summary.calls, 296)
   assert.ok(full.dailyRows.every(row => row.creatorKnown && row.creatorId !== 'xinghy4'))
-  const recentMonth = api.getDailyAnalysis({ startDate: '2026-10-26', endDate: '2026-11-24' })
+  const recentMonth = api.getDailyAnalysis({ startDate: '2026-10-27', endDate: '2026-11-25' })
   assert.equal(recentMonth.quality.detailCoveragePartial, false)
-  assert.equal(recentMonth.summary.calls, 451)
-  assert.equal(recentMonth.summary.success, 429)
+  assert.equal(recentMonth.summary.calls, 484)
+  assert.equal(recentMonth.summary.success, 459)
   assert.ok(recentMonth.dailyRows.every(row => !excludedCreators.includes(row.creatorId)))
 })
 

@@ -74,23 +74,23 @@
       </div>
 
       <div class="skill-hub-list-workspace" data-page-block="list-workspace">
-        <div class="skill-hub-toolbar">
-          <input v-model="keyword" aria-label="搜索 Skill" placeholder="搜索技能名称、中文名或描述">
-          <input v-model="creatorKeyword" type="search" aria-label="搜索创建人" placeholder="搜索创建人">
-          <select v-model="statusFilter" aria-label="Skill 状态">
+        <div data-filter-layout data-filter-inline-actions class="skill-hub-toolbar">
+          <input data-filter-condition v-model="keyword" aria-label="搜索 Skill" placeholder="搜索技能名称、中文名或描述">
+          <input data-filter-condition v-model="creatorKeyword" type="search" aria-label="搜索创建人" placeholder="搜索创建人">
+          <select data-filter-condition v-model="statusFilter" aria-label="Skill 状态">
             <option value="all">状态</option>
             <option v-for="status in statusOptions" :key="status" :value="status">{{ skillHubStatusLabel(status) }}</option>
           </select>
-          <select v-model="categoryFilter" aria-label="Skill 分类">
+          <select data-filter-condition v-model="categoryFilter" aria-label="Skill 分类">
             <option value="all">分类</option>
             <option v-for="category in categories" :key="category" :value="category">{{ category }}</option>
           </select>
-          <div class="skill-hub-filter-actions">
-            <label class="skill-hub-update-toggle">
-              <span>只看有更新</span>
-              <input v-model="onlyCapabilityUpdates" type="checkbox">
-              <i aria-hidden="true"></i>
-            </label>
+          <label data-filter-condition class="skill-hub-update-toggle">
+            <span>只看有更新</span>
+            <input v-model="onlyCapabilityUpdates" type="checkbox">
+            <i aria-hidden="true"></i>
+          </label>
+          <div data-filter-actions class="skill-hub-filter-actions">
             <button class="btn btn-primary" type="button">搜索</button>
           </div>
         </div>
@@ -209,9 +209,9 @@
             <li>修改后需重新试运行并提审；创建者、提交人及本轮编辑者均不能自审。</li>
           </ul>
         </details>
-        <div class="scenario-package-toolbar skill-hub-toolbar">
-          <input v-model="packageKeyword" type="search" aria-label="搜索场景技能包" placeholder="搜索名称、场景描述或主责任人">
-          <select v-model="packageStatusFilter" aria-label="场景技能包状态" @change="packageSummaryFilter = 'all'">
+        <div class="scenario-package-toolbar skill-hub-toolbar" data-filter-layout data-filter-inline-actions>
+          <input data-filter-condition v-model="packageKeyword" type="search" aria-label="搜索场景技能包" placeholder="搜索英文名称、名称、场景描述或主责任人">
+          <select data-filter-condition v-model="packageStatusFilter" aria-label="场景技能包状态" @change="packageSummaryFilter = 'all'">
             <option value="all">全部状态</option>
             <option value="draft">草稿</option>
             <option value="review">待审核</option>
@@ -221,7 +221,7 @@
             <option value="paused">已暂停</option>
             <option value="disabled">已禁用</option>
           </select>
-          <button class="btn btn-secondary" type="button" @click="resetPackageFilters">重置</button>
+          <div data-filter-actions><button class="btn btn-secondary" type="button" @click="resetPackageFilters">重置</button></div>
         </div>
 
         <div class="scenario-package-table-surface">
@@ -229,6 +229,7 @@
             <table class="scenario-package-table">
               <thead>
                 <tr>
+                  <th>英文名称</th>
                   <th>名称 / 场景描述</th>
                   <th>主责任人</th>
                   <th>涉及菜单</th>
@@ -249,6 +250,9 @@
                   :data-package-id="packageItem.id"
                   tabindex="-1"
                 >
+                  <td :title="packageItem.englishName || undefined">
+                    <strong>{{ packageItem.englishName || '-' }}</strong>
+                  </td>
                   <td>
                     <strong>{{ packageItem.name }}</strong>
                     <small>{{ packageItem.description }}</small>
@@ -260,7 +264,7 @@
                   </td>
                   <td>
                     <span>{{ packageItem.steps.length }} 个 Skill</span>
-                    <small>{{ packageItem.steps.map(step => step.name).join(' → ') }}</small>
+                    <small>{{ packageItem.steps.map(step => step.name).join('、') }}</small>
                   </td>
                   <td><code>{{ packageItem.version }}</code></td>
                   <td>
@@ -285,14 +289,28 @@
                         <button class="skill-hub-action" type="button" @click="openPackageDetail(packageItem, $event, 'approve')">审批</button>
                         <button class="skill-hub-action" type="button" @click="openPackageDetail(packageItem, $event, 'reject')">驳回</button>
                       </template>
-                      <button v-if="hasPackageAction(packageItem, 'disable')" class="skill-hub-action" type="button" @click="openPackageDetail(packageItem, $event, 'disable')">禁用</button>
-                      <button v-if="hasPackageAction(packageItem, 'enable')" class="skill-hub-action" type="button" @click="openPackageDetail(packageItem, $event, 'enable')">启用</button>
+                      <button
+                        v-if="packageOnlineState(packageItem) !== 'unpublished'"
+                        class="skill-package-switch scenario-package-online-switch"
+                        :class="{ 'is-on': packageOnlineState(packageItem) === 'published' }"
+                        type="button"
+                        role="switch"
+                        :data-package-online="packageItem.id"
+                        :aria-checked="packageOnlineState(packageItem) === 'published'"
+                        :aria-label="`${packageItem.name}：${packageOnlineState(packageItem) === 'published' ? '已启用' : '已停用'}`"
+                        :aria-busy="packageOnlineBusyId === packageItem.id"
+                        :disabled="!canTogglePackageOnline(packageItem) || !!packageOnlineBusyId || packageReviewBusy"
+                        :title="packageOnlineHint(packageItem)"
+                        @click="togglePackageOnline(packageItem)"
+                      ><span aria-hidden="true"></span><em>{{ packageOnlineState(packageItem) === 'published' ? '已启用' : '已停用' }}</em></button>
+                      <span v-else class="scenario-package-online-unpublished" title="尚无已审核发布版本，暂不能启用或停用。">未发布</span>
                     </div>
+                    <p v-if="packageOnlineError?.id === packageItem.id" class="scenario-package-online-error" role="alert">{{ packageOnlineError.message }}</p>
                     <p v-if="!hasPackageAction(packageItem, 'edit')" class="scenario-package-edit-hint">{{ packageEditGuidance(packageItem).summary }}</p>
                   </td>
                 </tr>
                 <tr v-if="!filteredScenarioPackages.length">
-                  <td colspan="8" class="skill-hub-detail-empty">
+                  <td colspan="9" class="skill-hub-detail-empty">
                     {{ packageKeyword || packageStatusFilter !== 'all' || packageSummaryFilter !== 'all' ? '当前筛选下暂无场景技能包' : '还没有场景技能包，点击“创建场景技能包”开始' }}
                   </td>
                 </tr>
@@ -329,6 +347,7 @@
             <textarea v-model="confirmReason" rows="3" placeholder="记录本次处理原因，便于后续追溯" @input="confirmError = ''"></textarea>
             <small v-if="confirmError" class="skill-hub-confirm-error">{{ confirmError }}</small>
           </label>
+          <p v-if="confirmError && !confirmMeta.acceptsReason" class="skill-hub-confirm-error" role="alert">{{ confirmError }}</p>
         </div>
         <div class="skill-hub-confirm-foot">
           <button class="btn btn-secondary" type="button" @click="closeConfirm">取消</button>
@@ -360,7 +379,7 @@
               </tr>
               <tr>
                 <th>作者</th><td>{{ detailItem.owner }}</td>
-                <th>提交人</th><td>{{ detailItem.owner }}</td>
+                <th>提交人</th><td>{{ detailItem.submittedBy || detailItem.owner }}</td>
               </tr>
               <tr>
                 <th>绑定平台</th><td>{{ detailItem.platform }}</td>
@@ -410,7 +429,8 @@
         <div class="skill-hub-detail-body scenario-package-detail-body">
           <p v-if="packageActionStale" class="scenario-package-review-error" role="alert">技能包已更新，请关闭后重新查看并操作。</p>
           <dl class="scenario-package-detail-summary">
-            <div><dt>目标人群</dt><dd>{{ packageDetailItem.targetAudience }}</dd></div>
+            <div><dt>英文名称</dt><dd>{{ packageDetailItem.englishName || '-' }}</dd></div>
+            <div><dt>目标人群</dt><dd>{{ packageDetailItem.targetAudience || '-' }}</dd></div>
             <div><dt>主责任人</dt><dd>{{ packageDetailItem.ownerId }}</dd></div>
             <div>
               <dt>执行要求</dt>
@@ -432,25 +452,11 @@
           </section>
 
           <section class="scenario-package-detail-section">
-            <h4>固定版本链路</h4>
-            <ol class="scenario-package-detail-steps">
-              <li v-for="(step, index) in packageDetailItem.steps" :key="step.id">
-                <span class="scenario-package-detail-index">{{ index + 1 }}</span>
-                <div>
-                  <strong>{{ step.name }}</strong>
-                  <p>
-                    <span>{{ step.kind === 'required' ? '必需步骤' : '条件步骤' }}</span>
-                    <span>固定版本 {{ step.pinnedVersion }}</span>
-                    <span>来源菜单 {{ step.menu }}</span>
-                  </p>
-                  <small v-if="step.kind === 'conditional'">条件文本：{{ step.condition }}</small>
-                  <small v-if="step.currentPublishedVersion !== step.pinnedVersion">当前发布版本 {{ step.currentPublishedVersion }}，技能包仍使用固定版本</small>
-                </div>
-              </li>
-            </ol>
+            <h4>执行链路</h4>
+            <ScenarioGraphSummary :steps="packageDetailItem.steps" />
           </section>
 
-          <ScenarioTestReportSummary :report="packageDetailItem.testReport || null" :stale="packageTestIsStale" />
+          <ScenarioTestReportSummary :steps="packageDetailItem.steps" :report="packageDetailItem.testReport || null" :stale="packageTestIsStale" />
 
           <ScenarioNodeContractSummary :steps="packageDetailItem.steps" />
 
@@ -495,7 +501,7 @@
           <section v-if="(packageReviewMode === 'approve' || packageReviewMode === 'reject') && packageDetailItem.status === 'review'" class="scenario-package-detail-section scenario-package-review-section">
             <h4>{{ packageReviewMode === 'reject' ? '驳回原因' : '管理员审批' }}</h4>
             <template v-if="packageReviewDecision.ok">
-              <p>{{ packageReviewMode === 'reject' ? '请说明需要修改的内容，创建人可修改后重新提交。' : packageDetailItem.onlineStatus === 'disabled' ? '审批通过后更新已审核版本，技能包仍保持禁用。' : '审批通过后将发布当前固定版本链路。' }}</p>
+              <p>{{ packageReviewMode === 'reject' ? '请说明需要修改的内容，创建人可修改后重新提交。' : packageDetailItem.onlineStatus === 'disabled' ? '审批通过后更新已审核版本，技能包仍保持停用。' : '审批通过后将发布当前执行链路。' }}</p>
               <label class="scenario-package-review-field">
                 <span>{{ packageReviewMode === 'reject' ? '驳回原因（必填）' : '审批意见（选填）' }}</span>
                 <textarea ref="packageReviewInput" v-model="packageReviewNote" rows="3" :required="packageReviewMode === 'reject'" :placeholder="packageReviewMode === 'reject' ? '例如：请补充条件步骤的触发范围和预期输出。' : '可填写本次审批的补充说明。'" :aria-invalid="packageReviewError ? 'true' : undefined" :aria-describedby="packageReviewError ? 'scenario-review-error' : undefined"></textarea>
@@ -646,6 +652,7 @@ import ContentPageHeader from '@/components/content/ContentPageHeader.vue'
 import ScenarioSkillPackageCreateView from '@/views/agent/ScenarioSkillPackageCreateView.vue'
 import ScenarioNodeContractSummary from '@/views/agent/ScenarioNodeContractSummary.vue'
 import ScenarioTestReportSummary from '@/views/agent/ScenarioTestReportSummary.vue'
+import ScenarioGraphSummary from '@/views/agent/ScenarioGraphSummary.vue'
 import { isScenarioSimulationCurrent } from '@/domain/scenarioPackageTesting.js'
 import { scenarioPackageEditGuidance } from '@/domain/scenarioPackageGuidance.js'
 import { canAuthorScenarioPackage, scenarioPackageRole, scenarioRequiresConfirmation } from '@/domain/scenarioSkillPackages.js'
@@ -658,7 +665,8 @@ import {
 import {
   capabilityDecisionUpdate,
   shouldShowCapabilityChangeSummary,
-  skillHubRowPresentation
+  skillHubRowPresentation,
+  skillReviewRevision
 } from '@/services/skillCapabilityChanges'
 
 type HubTabId = 'skills' | 'packages'
@@ -732,7 +740,7 @@ const onlyCapabilityUpdates = computed({
 const detailItem = ref<SkillHubItem | null>(null)
 const evalItem = ref<SkillHubItem | null>(null)
 const capabilityChangeItem = ref<SkillHubItem | null>(null)
-const confirmState = ref<{ item: SkillHubItem; action: SkillHubActionCode } | null>(null)
+const confirmState = ref<{ item: SkillHubItem; action: SkillHubActionCode; reviewRevision: number } | null>(null)
 const confirmReason = ref('')
 const confirmError = ref('')
 const packageKeyword = ref('')
@@ -741,6 +749,8 @@ const packageSummaryFilter = ref<PackageListFilter>('all')
 const packageReviewNote = ref('')
 const packageReviewError = ref('')
 const packageReviewBusy = ref(false)
+const packageOnlineBusyId = ref('')
+const packageOnlineError = ref<{ id: string; message: string } | null>(null)
 const packageReviewMode = ref<PackageDetailMode>('detail')
 const packageManagementLabels = { disable: '确认禁用', enable: '确认启用', withdraw: '确认撤回' }
 const packageManagementDescriptions = {
@@ -916,11 +926,11 @@ function packageHealthHint(packageItem: ScenarioSkillPackage) {
   if (packageItem.status === 'rejected') return `${packageItem.reviewNote || '按审核意见修改后重新提交'}${onlineHint}`
   if (packageItem.status === 'disabled') return '已审核版本暂停调用，启用后恢复'
   if (packageItem.health.status === 'upgrade_required') {
-    return packageItem.health.explanations[0] || '存在新版 Skill，继续使用当前固定版本'
+    return packageItem.health.explanations[0] || 'Skill 已发布新版本，需更新，暂停使用；请进入维护，完成试运行并重新提交审核。'
   }
   if (packageItem.health.status === 'degraded') return '存在不可用依赖，技能包已暂停'
   if (packageItem.health.status === 'paused') return packageItem.health.explanations[0] || '存在不可用依赖，技能包已暂停'
-  return '固定版本依赖均可用'
+  return '当前 Skill 依赖均可用'
 }
 
 const listedScenarioPackages = computed(() => packages.value)
@@ -940,6 +950,7 @@ const filteredScenarioPackages = computed(() => {
     : packageStatusFilter.value
   return listedScenarioPackages.value.filter(packageItem => {
     const matchesKeyword = !query || [
+      packageItem.englishName || '',
       packageItem.name,
       packageItem.description,
       packageItem.ownerId
@@ -954,10 +965,10 @@ const packageSummaryItems = computed(() => {
     listedScenarioPackages.value.filter(packageItem => matchesPackageStatus(packageItem, filter)).length
   )
   return [
-    { key: 'all', label: '全部技能包', code: 'ALL', value: listedScenarioPackages.value.length, desc: '跨菜单固定版本链路', tone: 'stat--primary', filter: 'all' as const },
+    { key: 'all', label: '全部技能包', code: 'ALL', value: listedScenarioPackages.value.length, desc: '跨菜单 Skill 执行链路', tone: 'stat--primary', filter: 'all' as const },
     { key: 'review', label: '待审核', code: 'TODO', value: count('review'), desc: '等待管理员审核', tone: 'stat--warning', filter: 'review' as const },
     { key: 'published', label: '已发布', code: 'LIVE', value: count('published'), desc: '已有已审核发布版本', tone: 'stat--success', filter: 'published' as const },
-    { key: 'upgrade', label: '待升级', code: 'NEW', value: count('upgrade_required'), desc: '有新版，仍使用固定版本', tone: 'stat--primary', filter: 'upgrade_required' as const },
+    { key: 'upgrade', label: '待升级', code: 'NEW', value: count('upgrade_required'), desc: '有新版，需更新并重新试运行', tone: 'stat--primary', filter: 'upgrade_required' as const },
     { key: 'paused', label: '已暂停', code: 'STOP', value: count('paused'), desc: '存在不可用依赖', tone: 'stat--muted', filter: 'paused' as const }
   ]
 })
@@ -993,6 +1004,7 @@ type ConfirmMeta = {
 const confirmMeta = computed<ConfirmMeta>(() => {
   const action = confirmState.value?.action
   const options: Partial<Record<SkillHubActionCode, ConfirmMeta>> = {
+    withdraw_review: { title: '确认撤回审核申请', desc: '撤回后回到草稿，保留已填写内容和评估结果，可继续编辑并重新提交审核；已上线版本不受影响。', confirmText: '确认撤回', tone: 'normal' },
     publish: { title: '确认发布 Skill', desc: '发布后候选版本将成为线上版本；原 Skill 为禁用状态时仍保持禁用。', confirmText: '确认发布', tone: 'success' },
     disable: { title: '确认禁用 Skill', desc: '禁用后该 Skill 将暂不可用，已配置的调用入口会停止响应。', confirmText: '确认禁用', tone: 'danger' },
     enable: { title: '确认启用 Skill', desc: '启用后该 Skill 将恢复线上可用状态。', confirmText: '确认启用', tone: 'success' },
@@ -1094,8 +1106,7 @@ function handleAction(item: SkillHubItem, action: SkillHubActionCode) {
     return
   }
   if (action === 'withdraw_review') {
-    if (item.capabilityUpdate?.status === 'processing') updateCapabilityStatus(item, 'draft')
-    else updateStatus(item, 'draft')
+    openConfirm(item, action)
     return
   }
   if (['publish', 'enable', 'disable', 'approve', 'reject', 'delete'].includes(action)) {
@@ -1127,7 +1138,7 @@ function openCapabilityUpdate(item: SkillHubItem) {
 function openConfirm(item: SkillHubItem, action: SkillHubActionCode) {
   confirmReason.value = ''
   confirmError.value = ''
-  confirmState.value = { item, action }
+  confirmState.value = { item, action, reviewRevision: skillReviewRevision(item) }
 }
 
 function closeConfirm() {
@@ -1138,13 +1149,23 @@ function closeConfirm() {
 
 function confirmAction() {
   if (!confirmState.value) return
-  const { item, action } = confirmState.value
+  const { item: openedItem, action, reviewRevision } = confirmState.value
   if (action === 'ignore_update' && confirmRequiresReason.value && !confirmReason.value.trim()) {
     confirmError.value = '破坏性或权限变化必须填写处理说明'
     return
   }
   try {
-    if (action === 'approve') {
+    const item = skillHubStore.findSkill(openedItem.name)
+    if (!item) throw new Error('未找到该 Skill，请刷新后查看。')
+    if (['withdraw_review', 'approve', 'reject'].includes(action)
+      && (!user.value || skillReviewRevision(item) !== reviewRevision
+        || !allowedActionsFor(item).some(entry => entry.code === action && entry.enabled))) {
+      throw new Error('审核申请状态或权限已更新，请关闭后重新查看。')
+    }
+    if (action === 'withdraw_review') {
+      skillHubStore.withdrawReview(item.name, actor.value, reviewRevision)
+      toast(`${item.name}：已撤回到草稿，可继续编辑并重新提交审核`)
+    } else if (action === 'approve') {
       if (item.capabilityUpdate?.status === 'processing') updateCapabilityStatus(item, 'approved')
       else updateStatus(item, 'approved')
     } else if (action === 'reject') {
@@ -1234,6 +1255,46 @@ function hasPackageAction(packageItem: ScenarioSkillPackage, action: ScenarioPac
   return scenarioStore.actionsFor(packageItem.id, packageActor.value).includes(action)
 }
 
+function packageOnlineState(packageItem: ScenarioSkillPackage): 'published' | 'disabled' | 'unpublished' {
+  if (!packageItem.publishedSnapshot && !['published', 'disabled'].includes(packageItem.status)) return 'unpublished'
+  return packageItem.onlineStatus || (packageItem.status === 'disabled' ? 'disabled' : 'published')
+}
+
+function canTogglePackageOnline(packageItem: ScenarioSkillPackage) {
+  const state = packageOnlineState(packageItem)
+  return state !== 'unpublished' && hasPackageAction(packageItem, state === 'published' ? 'disable' : 'enable')
+}
+
+function packageOnlineHint(packageItem: ScenarioSkillPackage) {
+  if (packageOnlineBusyId.value === packageItem.id) return '正在更新启停状态。'
+  if (!canTogglePackageOnline(packageItem)) return '当前账号或状态不允许切换启停。'
+  return packageOnlineState(packageItem) === 'published'
+    ? '点击停用当前已审核版本；编辑或审核中的内容会保留。'
+    : '点击启用当前已审核版本；仍需通过依赖和调用权限检查。'
+}
+
+async function togglePackageOnline(packageItem: ScenarioSkillPackage) {
+  if (packageOnlineBusyId.value || packageReviewBusy.value || !canTogglePackageOnline(packageItem)) return
+  const action = packageOnlineState(packageItem) === 'published' ? 'disable' : 'enable'
+  packageOnlineBusyId.value = packageItem.id
+  packageOnlineError.value = null
+  try {
+    await nextTick()
+    const current = scenarioStore.findPackage(packageItem.id)
+    if (!current || current.updatedAt !== packageItem.updatedAt) throw new Error('场景技能包已更新，请按当前状态重新操作。')
+    if (!hasPackageAction(current, action)) throw new Error('当前账号或状态不允许切换启停。')
+    const result = action === 'disable'
+      ? scenarioStore.disablePackage(current.id, packageActor.value)
+      : scenarioStore.enablePackage(current.id, packageActor.value)
+    if (!result.ok) throw new Error(result.reasons.join('；') || '启停状态更新失败，请重试。')
+    toast(`${current.name}：${action === 'disable' ? '已停用' : '已启用已审核版本'}`)
+  } catch (error) {
+    packageOnlineError.value = { id: packageItem.id, message: error instanceof Error ? error.message : '启停状态更新失败，请重试。' }
+  } finally {
+    packageOnlineBusyId.value = ''
+  }
+}
+
 function packageApplication(packageItem: ScenarioSkillPackage) {
   return packageApplications.value.get(packageItem.id)
     || scenarioStore.applicationEligibility(packageItem.id, packageActor.value)
@@ -1245,7 +1306,7 @@ function packageApplicationHint(packageItem: ScenarioSkillPackage) {
   const isCurrentRevision = eligibility.versionSource === 'current_revision'
   const versionLabel = isCurrentRevision
     ? `测试当前${eligibility.packageStatus === 'draft' ? '草稿' : '待审核'}版本 ${eligibility.version}`
-    : `应用已审核固定版本 ${eligibility.version}`
+    : `应用已审核版本 ${eligibility.version}`
   return `在 AI 助手中${versionLabel}，进行本地样例测试${isCurrentRevision ? '，不会发布' : ''}${eligibility.requiresConfirmation ? '；执行前需确认' : ''}`
 }
 
@@ -1746,7 +1807,7 @@ onBeforeUnmount(() => {
 
 .scenario-package-table {
   width: 100%;
-  min-width: 1040px;
+  min-width: 1240px;
   border-collapse: collapse;
   table-layout: fixed;
   font-size: 13px;
@@ -1769,15 +1830,21 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 
-.scenario-package-table th:first-child { width: 23%; }
-.scenario-package-table th:nth-child(2) { width: 9%; }
-.scenario-package-table th:nth-child(3) { width: 13%; }
-.scenario-package-table th:nth-child(4) { width: 17%; }
-.scenario-package-table th:nth-child(5) { width: 10%; }
-.scenario-package-table th:nth-child(6) { width: 14%; }
-.scenario-package-table th:nth-child(7) { width: 10%; }
+.scenario-package-table th:first-child { width: 200px; }
+.scenario-package-table th:nth-child(2) { width: 23%; }
+.scenario-package-table th:nth-child(3) { width: 9%; }
+.scenario-package-table th:nth-child(4) { width: 13%; }
+.scenario-package-table th:nth-child(5) { width: 17%; }
+.scenario-package-table th:nth-child(6) { width: 10%; }
+.scenario-package-table th:nth-child(7) { width: 14%; }
+.scenario-package-table th:nth-child(8) { width: 10%; }
 .scenario-package-table th:last-child { width: 216px; }
 .scenario-package-actions { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.scenario-package-online-switch { flex-shrink: 0; }
+.scenario-package-online-switch em { white-space: nowrap; }
+.scenario-package-online-switch:disabled { cursor: not-allowed; opacity: .55; }
+.scenario-package-online-unpublished { color: var(--color-text-tertiary); font-size: var(--text-xs); white-space: nowrap; }
+.scenario-package-online-error { margin: 4px 0 0; color: var(--color-danger); font-size: var(--text-xs); white-space: normal; overflow-wrap: anywhere; }
 .scenario-package-application-hint { display: inline-flex; border-radius: var(--radius-md); }
 .scenario-package-application-hint:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .scenario-package-application-hint > button:disabled { opacity: .5; cursor: not-allowed; }

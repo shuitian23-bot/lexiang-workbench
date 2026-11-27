@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test, { after } from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
 import * as domain from '../src/domain/scenarioSkillPackages.js'
 import { runScenarioSimulation } from '../src/domain/scenarioPackageTesting.js'
@@ -18,13 +19,13 @@ const catalog = ['a', 'b', 'c'].map(id => ({
 }))
 const actor = scenarioPmActor('pm-owner', catalog, ['graph-package'])
 const step = (id, predecessorId, overrides = {}) => ({
-  ...domain.createPinnedScenarioStep(catalog.find(skill => skill.id === id), { id }),
+  ...domain.createPinnedScenarioStep(catalog.find(skill => skill.id === id), { id, task: '按当前节点处理授权业务对象' }),
   ...(predecessorId === undefined ? {} : { predecessorId }),
   ...overrides
 })
 const draft = steps => ({
   id: 'graph-package', name: '图编排场景', description: '连接多个菜单的已发布 Skill。',
-  targetAudience: '运营人员',
+  englishName: 'test-scenario-package', targetAudience: '运营人员',
   ownerId: 'pm-owner', steps
 })
 const runtimePackage = steps => ({
@@ -66,7 +67,6 @@ const invalidGraphs = [
   ['disconnected roots', () => [step('a', null), step('b', null)], /起点|连接/],
   ['cycle', () => [step('a', 'b'), step('b', 'a')], /环/],
   ['disconnected cycle', () => [step('a', null), step('b', 'c'), step('c', 'b')], /环|连接/],
-  ['fork', () => [step('a', null), step('b', 'a'), step('c', 'a')], /后继|分叉/],
   ['dangling predecessor', () => [step('a', null), step('b', 'missing')], /不存在/],
   ['self connection', () => [step('a', null), step('b', 'b')], /自身|自己/],
   ['mixed legacy and explicit connections', () => [step('a', null), step('b')], /完整|混合|前序/],
@@ -101,7 +101,7 @@ test('publication stores connected order and runtime follows connections while s
 
 test('constructor, catalog rebuild, resolver and publication isolate position snapshots', () => {
   const position = { x: 24, y: 48 }
-  const created = domain.createPinnedScenarioStep(catalog[0], { id: 'a', predecessorId: null, position })
+  const created = domain.createPinnedScenarioStep(catalog[0], { id: 'a', task: '处理当前授权业务对象', predecessorId: null, position })
   assert.equal(created.predecessorId, null)
   assert.deepEqual(created.position, { x: 24, y: 48 })
   position.x = 999
@@ -122,7 +122,7 @@ test('constructor, catalog rebuild, resolver and publication isolate position sn
 
 test('malformed canvas coordinates are discarded without changing executable connections', () => {
   for (const position of [{ x: NaN, y: 3 }, { x: Infinity, y: 2 }, { x: 1, y: '2' }, { x: 2 }, null]) {
-    const created = domain.createPinnedScenarioStep(catalog[0], { id: 'a', predecessorId: null, position })
+    const created = domain.createPinnedScenarioStep(catalog[0], { id: 'a', task: '处理当前授权业务对象', predecessorId: null, position })
     assert.equal(created.position, undefined)
     const input = draft([step('a', null, { position }), step('b', 'a')])
     const published = domain.publishScenarioPackage(pendingReview(withTrial(input, catalog, actor)), reviewer, at, catalog)
@@ -139,7 +139,7 @@ after(async () => {
 })
 
 test('store evaluates and publishes connected order with isolated canvas snapshots', async () => {
-  server = await createServer({ root: new URL('..', import.meta.url).pathname, logLevel: 'silent', server: { middlewareMode: true } })
+  server = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), logLevel: 'silent', server: { middlewareMode: true } })
   const [{ createPinia, setActivePinia }, module] = await Promise.all([
     import('pinia'), server.ssrLoadModule('/src/stores/scenarioSkillPackages.ts')
   ])
@@ -147,8 +147,8 @@ test('store evaluates and publishes connected order with isolated canvas snapsho
   const store = module.useScenarioSkillPackagesStore()
   const skills = ['employee-certification-insight', 'workplace-segment-operations'].map(id => store.selectableSkills.find(skill => skill.id === id))
   const actor = scenarioPmActor('pm-owner', skills, ['graph-package'])
-  const a = { ...domain.createPinnedScenarioStep(skills[0], { id: 'a' }), predecessorId: null, position: { x: 24, y: 48 } }
-  const b = { ...domain.createPinnedScenarioStep(skills[1], { id: 'b' }), predecessorId: 'a', position: { x: 300, y: 48 } }
+  const a = { ...domain.createPinnedScenarioStep(skills[0], { id: 'a', task: '处理当前授权业务对象' }), predecessorId: null, position: { x: 24, y: 48 } }
+  const b = { ...domain.createPinnedScenarioStep(skills[1], { id: 'b', task: '处理当前授权业务对象' }), predecessorId: 'a', position: { x: 300, y: 48 } }
   const input = draft([b, a])
   assert.deepEqual(ids(store.evaluateDraft(input, actor).draft.steps), ['a', 'b'])
   store.submitDraft(withTrial(input, store.selectableSkills, actor), actor)

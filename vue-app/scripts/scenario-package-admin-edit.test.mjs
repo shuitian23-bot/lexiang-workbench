@@ -20,7 +20,7 @@ const copy = value => structuredClone(value)
 
 function draft() {
   return {
-    id: 'existing-package', ownerId: creator.id, name: '客户订单分析', description: '分析授权客户和订单', targetAudience: '运营人员',
+    id: 'existing-package', ownerId: creator.id, name: '客户订单分析', description: '分析授权客户和订单', englishName: 'test-scenario-package', targetAudience: '运营人员',
     steps: skills.map((skill, index) => domain.createPinnedScenarioStep(skill, {
       id: skill.id, predecessorId: index ? skills[index - 1].id : null, task: '分析本次授权业务对象', expectedOutput: '返回该业务对象的分析结果'
     }))

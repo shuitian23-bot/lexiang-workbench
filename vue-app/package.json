@@ -14,7 +14,7 @@
     "test:product-contract": "node --test scripts/product-contract-regression.test.mjs",
     "test:usage-dashboard": "node --test scripts/usage-dashboard.test.mjs scripts/usage-daily-report.test.mjs scripts/usage-rankings.test.mjs scripts/usage-activity-overview.test.mjs scripts/usage-period-overview.test.mjs scripts/usage-overview-adapters.test.mjs scripts/usage-dashboard-access.test.mjs scripts/usage-dashboard-reactivity.test.mjs scripts/usage-card-comparison.test.mjs scripts/usage-mini-trend.test.mjs",
     "test:design-skill-guard": "node --test scripts/design-skill-guard.test.mjs",
-    "test:scenario-skill-packages": "node --test scripts/scenario-skill-packages.test.mjs scripts/scenario-skill-package-graph.test.mjs",
+    "test:scenario-skill-packages": "node --test scripts/scenario-skill-packages.test.mjs scripts/scenario-skill-package-graph.test.mjs scripts/scenario-branch-join.test.mjs scripts/scenario-branch-storage.test.mjs scripts/scenario-branch-decision.test.mjs scripts/scenario-branch-decision-storage.test.mjs",
     "test:application-info": "node scripts/test-application-info.mjs",
     "test:approval-mail-review": "node --test scripts/approval-mail-review.test.mjs",
     "test:approval-mail-review:browser": "node scripts/verify-approval-mail-review-browser.mjs",

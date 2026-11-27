@@ -18,7 +18,7 @@ function fixture(skills = catalog) {
     id: `retry-node-${index}`, predecessorId: index ? `retry-node-${index - 1}` : null,
     task: `使用${skill.name}完成场景任务。`, expectedOutput: ''
   }))
-  const draft = { id: 'retry-scenario', name: '经营与认证测试', description: '分析经营表现后汇总职场认证数据。', targetAudience: '运营人员', ownerId: actor.id, steps }
+  const draft = { id: 'retry-scenario', name: '经营与认证测试', description: '分析经营表现后汇总职场认证数据。', englishName: 'test-scenario-package', targetAudience: '运营人员', ownerId: actor.id, steps }
   const request = { ...createScenarioSimulationRequest(draft), mockDataMode: 'mixed-feedback' }
   return { draft, request }
 }
@@ -99,7 +99,7 @@ for (const [label, change, expected] of [
   ['missing permissions', () => ({ actor: { ...actor, permissions: [] } }), /权限/],
   ['wrong owner', () => ({ actor: { ...actor, id: 'another-owner' } }), /所有者|主责任人|账号/],
   ['workflow confirmation', state => { state.draft.requiresConfirmation = true }, /整个工作流尚未完成模拟确认/],
-  ['missing task', state => { state.draft.steps[0].task = '' }, /本节点任务尚未填写/],
+  ['missing task', state => { state.draft.steps[0].task = '' }, /必须填写.*本节点任务/],
   ['unknown fixed-version sample', state => {
     const skills = catalog.map((skill, index) => index ? { ...skill, version: 'v9.9.9', online: 'v9.9.9' } : skill)
     Object.assign(state, fixture(skills))

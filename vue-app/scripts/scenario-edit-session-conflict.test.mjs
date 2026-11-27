@@ -44,7 +44,7 @@ async function openedEditor() {
   const current = scope()
   const catalog = current.store.selectableSkills.filter(item => ['employee-certification-insight', 'workplace-segment-operations'].includes(item.id))
   current.store.saveDraft({
-    id: packageId, name: '已保存的场景', description: '分析职场认证与经营情况。', targetAudience: '运营人员', ownerId: actor.id,
+    id: packageId, name: '已保存的场景', description: '分析职场认证与经营情况。', englishName: 'test-scenario-package', targetAudience: '运营人员', ownerId: actor.id,
     steps: catalog.map((item, index) => domain.createPinnedScenarioStep(item, { id: `n${index}`, predecessorId: index ? 'n0' : null, task: '分析当前授权范围内的业务情况。' }))
   }, actor)
   const router = createRouter({ history: createMemoryHistory(), routes: [

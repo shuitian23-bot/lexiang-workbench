@@ -36,6 +36,7 @@ interface MenuItem {
 interface MenuGroup {
   icon: string
   label: string
+  displayLabel?: string
   children: Record<PageId, MenuItem>
 }
 
@@ -143,6 +144,7 @@ export const MENU_TREE: Record<MenuGroupKey, MenuGroup> = {
   employee: {
     icon: menuIcon('<path d="M7.4 8.4a2.7 2.7 0 1 0 0-5.4 2.7 2.7 0 0 0 0 5.4Z"/><path d="M2.8 16.4c.4-2.6 2.1-4.1 4.6-4.1 2.4 0 4.1 1.5 4.5 4.1"/><path d="M13.1 8.1a2.2 2.2 0 1 0 0-4.4"/><path d="M13.6 12.2c1.8.3 3 1.7 3.3 3.8"/>'),
     label: '在职员工管理',
+    displayLabel: '企业职场认证',
     children: {
       'employee.overview':      { label: '职场员工概览', path: '/employee/overview' },
       'employee.certification': { label: '职场员工审核', path: '/employee/cert' }

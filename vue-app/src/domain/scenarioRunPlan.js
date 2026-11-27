@@ -1,4 +1,5 @@
 import { evaluateRuntimeAccess, resolveScenarioChain } from './scenarioSkillPackages.js'
+import { resolveScenarioBranchRoutes } from './scenarioBranchDecision.js'
 import { getScenarioNodeContract, getScenarioNodeInputs } from './scenarioNodeContracts.js'
 
 /**
@@ -6,7 +7,7 @@ import { getScenarioNodeContract, getScenarioNodeInputs } from './scenarioNodeCo
  * @typedef {import('./scenarioSkillPackages.js').ScenarioActor} ScenarioActor
  * @typedef {import('./scenarioSkillPackages.js').ScenarioAuditEvent} ScenarioAuditEvent
  * @typedef {{ id: string, version: string, status: string, requiresConfirmation?: boolean, steps: PinnedScenarioStep[], auditEvents?: ScenarioAuditEvent[] }} ScenarioRunPackage
- * @typedef {{ input?: string, activeOptionalStepIds?: string[], evidence?: { workflowConfirmed?: boolean, confirmedStepIds?: string[], approvedStepIds?: string[] } }} ScenarioRunRequest
+ * @typedef {{ input?: string, activeOptionalStepIds?: string[], matchedBranchKeys?: string[], unknownDecisionIds?: string[], evidence?: { workflowConfirmed?: boolean, confirmedStepIds?: string[], approvedStepIds?: string[] } }} ScenarioRunRequest
  * @typedef {{ kind: 'run'|'upstream', nodeId?: string, name: string, description: string, conditional?: boolean, status: 'provided'|'missing'|'pending'|'skipped' }} ScenarioRunInputSource
  * @typedef {{ id: string, skillId: string, name: string, pinnedVersion: string, task: string, fixedRequirements: string, expectedOutput: string, inputSources: ScenarioRunInputSource[] }} ScenarioRunPlanStep
  * @typedef {{ executionPerformed: false, packageId: string, version: string, status: 'ready'|'blocked', explanations: string[], requestInput: string, steps: ScenarioRunPlanStep[] }} ScenarioRunPlan
@@ -42,13 +43,14 @@ export function buildScenarioRunPlan(packageItem, caller, request = {}) {
     caller,
     request.activeOptionalStepIds || [],
     [],
-    request.evidence || {}
+    { ...request.evidence, matchedBranchKeys: request.matchedBranchKeys || [], unknownDecisionIds: request.unknownDecisionIds || [] }
   )
   plan.status = access.status
   plan.explanations = [...access.explanations]
   if (access.status === 'blocked') return plan
 
   const effectiveIds = new Set(access.effectiveSteps.map(step => step.id))
+  const routes = resolveScenarioBranchRoutes(chain.steps, request.matchedBranchKeys || [], request.activeOptionalStepIds || [], request.unknownDecisionIds || [])
   plan.steps = access.effectiveSteps.map(step => {
     const contract = getScenarioNodeContract(step)
     return {
@@ -59,7 +61,7 @@ export function buildScenarioRunPlan(packageItem, caller, request = {}) {
       task: contract.task,
       fixedRequirements: contract.fixedRequirements,
       expectedOutput: contract.expectedOutput,
-      inputSources: getScenarioNodeInputs(chain.steps, step.id).map(source => ({
+      inputSources: getScenarioNodeInputs(routes.projectedSteps, step.id).map(source => ({
         kind: source.kind,
         ...(source.nodeId !== undefined ? { nodeId: source.nodeId } : {}),
         name: source.name,

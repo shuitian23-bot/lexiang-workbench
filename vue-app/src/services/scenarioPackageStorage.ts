@@ -17,6 +17,8 @@ function validRequest(value: unknown): boolean {
   return isObject(value) && typeof value.input === 'string' && typeof value.expectedOutput === 'string'
     && (value.workflowConfirmed === undefined || typeof value.workflowConfirmed === 'boolean')
     && ['activeOptionalStepIds', 'confirmedStepIds', 'approvedStepIds'].every(key => strings(value[key]))
+    && (value.matchedBranchKeys === undefined || strings(value.matchedBranchKeys))
+    && (value.unknownDecisionIds === undefined || strings(value.unknownDecisionIds))
     && isObject(value.sampleOutputs) && Object.values(value.sampleOutputs).every(item => typeof item === 'string')
 }
 
@@ -39,7 +41,7 @@ function validPackage(value: unknown, depth = 0): value is ScenarioSkillPackage 
   if (!['id', 'name', 'ownerId', 'version', 'updatedAt'].every(key => typeof value[key] === 'string' && value[key].trim())) return false
   if (!['description', 'targetAudience'].every(key => typeof value[key] === 'string')) return false
   if (value.requiresConfirmation !== undefined && typeof value.requiresConfirmation !== 'boolean') return false
-  if (!optionalStrings(value, ['baseUpdatedAt', 'approvedAt', 'publishedAt', 'submittedAt', 'submittedBy', 'submitterId', 'reviewedAt', 'reviewedBy', 'reviewNote', 'degradationNote'])) return false
+  if (!optionalStrings(value, ['englishName', 'baseUpdatedAt', 'approvedAt', 'publishedAt', 'submittedAt', 'submittedBy', 'submitterId', 'reviewedAt', 'reviewedBy', 'reviewNote', 'degradationNote'])) return false
   if (value.revisionEditors !== undefined && (!strings(value.revisionEditors) || value.revisionEditors.some(id => !id.trim()))) return false
   if (!Number.isFinite(Date.parse(value.updatedAt as string))) return false
   if (!['draft', 'review', 'rejected', 'published', 'disabled'].includes(String(value.status))) return false
@@ -47,7 +49,17 @@ function validPackage(value: unknown, depth = 0): value is ScenarioSkillPackage 
   if (!Array.isArray(value.steps) || !value.steps.every(step => isObject(step)
     && ['id', 'skillId', 'name', 'menu', 'pinnedVersion', 'currentPublishedVersion'].every(key => typeof step[key] === 'string')
     && optionalStrings(step, ['condition', 'task', 'fixedRequirements', 'expectedOutput', 'inputDescription'])
+    && (step.branchDecision === undefined || (isObject(step.branchDecision)
+      && ['first-match', 'all-match'].includes(String(step.branchDecision.mode))
+      && (step.branchDecision.unknownHandling === undefined || ['ask', 'default', 'fail'].includes(String(step.branchDecision.unknownHandling)))
+      && Array.isArray(step.branchDecision.branches)
+      && step.branchDecision.branches.every(branch => isObject(branch) && typeof branch.targetId === 'string' && typeof branch.condition === 'string'
+        && (branch.isDefault === undefined || typeof branch.isDefault === 'boolean'))
+      && (step.branchDecision.position === undefined || (isObject(step.branchDecision.position)
+        && Number.isFinite(step.branchDecision.position.x) && Number.isFinite(step.branchDecision.position.y)))))
     && (step.predecessorId === undefined || step.predecessorId === null || typeof step.predecessorId === 'string')
+    && (step.predecessorIds === undefined || (strings(step.predecessorIds)
+      && step.predecessorIds.every(id => id.trim()) && new Set(step.predecessorIds).size === step.predecessorIds.length))
     && ['available', 'expired', 'unavailable', 'emergency_disabled', 'update_available'].includes(String(step.dependencyState))
     && typeof step.required === 'boolean' && isObject(step.permissions)
     && ['menu', 'skill', 'data', 'action'].every(bucket => strings((step.permissions as Record<string, unknown>)[bucket])))) return false
