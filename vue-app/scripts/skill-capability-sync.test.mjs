@@ -761,13 +761,14 @@ test('available capability changes always expose update and ignore actions until
     capabilityUpdate: { ...update, status: 'preparing' }
   }, actor).map(action => [action.code, action.enabled]), [
     ['view_change', true],
+    ['withdraw_review', true],
     ['start_update', false]
   ])
 
   assert.deepEqual(resolveSkillHubAllowedActions({
     name: 'failed-skill', owner: 'admin', workflowStatus: 'review', status: 'review', onlineStatus: 'unpublished', online: '未发布',
     capabilityUpdate: { ...update, status: 'failed' }
-  }, actor).map(action => action.code), ['view_change', 'view_update_error', 'retry_update', 'ignore_update'])
+  }, actor).map(action => action.code), ['view_change', 'withdraw_review', 'view_update_error', 'retry_update', 'ignore_update'])
 })
 
 test('processing updates expose continue only while editable and otherwise retain workflow actions', async () => {
