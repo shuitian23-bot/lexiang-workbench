@@ -135,6 +135,8 @@ const routes: RouteRecordRaw[] = [
       // 营销中心 / 广告管理
       { path: 'advertising/product-videos', component: ProductVideoConfig, meta: { pageId: 'advertising.productVideo', group: 'advertising' } },
 
+      { path: 'data-center/channel-codes', component: () => import('@/views/data-center/ChannelCodesView.vue'), meta: { pageId: 'dataCenter.channelCodes', group: 'dataCenter' } },
+
       ...aiInspectRoutes,
 
       // 促销中心 / 积分管理：保留现有积分页面直链与权限标识。
@@ -252,6 +254,10 @@ router.beforeEach(async (to) => {
     if (!appStore.user) {
       return { path: '/login', query: { redirect: to.fullPath } }
     }
+  }
+  if (to.meta.pageId === 'dataCenter.channelCodes' && !appStore.visibleMenus.includes('dataCenter')) {
+    showWorkbenchToast('当前账号没有渠道监测码管理权限。')
+    return { path: '/portal/home' }
   }
   if (Object.prototype.hasOwnProperty.call(ACTIVITY_POINTS_MENU.children, String(to.meta.pageId)) && !canUseActivityPoints(appStore.user, appStore.role, appStore.permissions)) {
     showWorkbenchToast('当前账号没有积分查看权限，请联系管理员开通。')

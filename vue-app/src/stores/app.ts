@@ -24,7 +24,7 @@ import { labHeaders } from '@/services/permissionLab'
 import { AI_INSPECT_MENU, withAiInspectMenu } from '@/services/aiInspectAccess'
 import { ACTIVITY_POINTS_MENU, withActivityPointsMenu } from '@/services/activityPointsAccess'
 
-type MenuGroupKey = 'dashboard' | 'geo' | 'employee' | 'lead' | 'order' | 'advertising' | 'aiinspect' | 'promotion' | 'reviews' | 'sales'
+type MenuGroupKey = 'dashboard' | 'geo' | 'employee' | 'lead' | 'order' | 'advertising' | 'aiinspect' | 'promotion' | 'reviews' | 'sales' | 'dataCenter'
 export type PageId = string
 
 interface MenuItem {
@@ -174,6 +174,11 @@ export const MENU_TREE: Record<MenuGroupKey, MenuGroup> = {
     children: {
       'advertising.productVideo': { label: '商品视频管理', path: '/advertising/product-videos' }
     }
+  },
+  dataCenter: {
+    icon: menuIcon('<ellipse cx="10" cy="5" rx="6" ry="2.5"/><path d="M4 5v5c0 3.3 12 3.3 12 0V5M4 10v5c0 3.3 12 3.3 12 0v-5"/>'),
+    label: '数据中心',
+    children: { 'dataCenter.channelCodes': { label: '渠道监测码管理', path: '/data-center/channel-codes' } }
   },
   aiinspect: AI_INSPECT_MENU,
   promotion: ACTIVITY_POINTS_MENU,
@@ -367,6 +372,7 @@ export const useAppStore = defineStore('app', () => {
         ;(permissionLabEnabled ? [] : ['employee', 'lead', 'order', 'advertising', 'reviews']).forEach(k => {
           if (!menus.includes(k)) menus.push(k)
         })
+        if (perms.includes('*') && !menus.includes('dataCenter')) menus.push('dataCenter')
         // 只保留 MENU_TREE 中存在的 key
         visibleMenus.value = menus.filter((k): k is MenuGroupKey => k in MENU_TREE)
 
@@ -391,7 +397,9 @@ export const useAppStore = defineStore('app', () => {
       role.value = null
       return
     }
-    visibleMenus.value = Object.keys(MENU_TREE) as MenuGroupKey[]
+    visibleMenus.value = (Object.keys(MENU_TREE) as MenuGroupKey[]).filter(
+      key => key !== 'dataCenter' || isPocWorkbench
+    )
     permissions.value  = ['*']
     role.value         = '平台管理员'
   }

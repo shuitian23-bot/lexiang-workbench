@@ -157,6 +157,15 @@ const pocReleaseLedger = ref({ records: {} })
 
 const basePocLogRecords = [
   {
+    time: '2026-11-27',
+    releaseKey: 'workbench-channel-codes-20261127',
+    title: '渠道监测码管理',
+    changePoint: '数据中心新增渠道监测码管理，支持渠道效果分析、广告计划和媒体维护，以及监测码单条和批量生成。',
+    detail: '接入 11 月 26 日 V5 定稿。筛选、维护、导入和导出均使用页面内演示数据，刷新后回到初始状态。',
+    deployTargets: [],
+    status: '各环境发布情况见发布记录'
+  },
+  {
     time: '2026-11-26',
     releaseKey: 'workbench-ai-drag-expand-20261126',
     title: 'AI 助手拖拽展开',
