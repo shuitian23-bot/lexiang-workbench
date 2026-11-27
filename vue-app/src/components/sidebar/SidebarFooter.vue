@@ -1,6 +1,6 @@
 <template>
   <div class="sidebar-footer">
-    <div class="user-info" @click="$emit('toggle-user-menu', $event)">
+    <div class="user-info" data-onboarding="account" @click="$emit('toggle-user-menu', $event)">
       <div class="user-avatar">{{ userInitial }}</div>
       <div class="user-meta">
         <div class="user-name">{{ user }}</div>
@@ -52,6 +52,11 @@
             <b>Skill使用数据看板</b>
             <small>查看平台访问、AI 互动、Skill 及创建人统计。</small>
           </button>
+          <button type="button" class="account-hub-card account-hub-card-manage" @click="$emit('open-onboarding')">
+            <span class="account-hub-icon" aria-hidden="true">?</span>
+            <b>新手指引</b>
+            <small>重新认识权限申请、业务菜单、AI 助手与技能包。</small>
+          </button>
           <button type="button" class="account-hub-card account-hub-card-manage account-hub-card-log" @click="$emit('open-poc-log')">
             <span class="account-hub-icon">LOG</span>
             <b>调整日志</b>
@@ -100,7 +105,8 @@ defineEmits([
   'open-skill-manager',
   'open-permission-manager',
   'open-usage-dashboard',
-  'open-poc-log'
+  'open-poc-log',
+  'open-onboarding'
 ])
 </script>
 

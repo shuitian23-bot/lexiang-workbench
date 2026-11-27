@@ -43,6 +43,25 @@ export function ensureNativeWorkbenchRuntime(router: Router) {
   return runtimePromise
 }
 
+export function isSkillManagerOverlayOpen() {
+  return Boolean(document.querySelector('#agent-skill-modal.open'))
+}
+
+export async function openSkillManagerForGuide(router: Router, isCurrent: () => boolean) {
+  if (!isCurrent()) return false
+  if (isSkillManagerOverlayOpen()) return true
+  await ensureNativeWorkbenchRuntime(router)
+  if (!isCurrent()) return false
+  if (isSkillManagerOverlayOpen()) return true
+  if (!window.__leaiHasPageRenderer?.('agent.skills')) return false
+  window.openSkillManagerOverlay?.()
+  return isSkillManagerOverlayOpen()
+}
+
+export function closeSkillManagerForGuide() {
+  window.closeSkillManagerOverlay?.()
+}
+
 export function renderNativeWorkbenchPage(pageId: string) {
   const renderer = window.__leaiGetPageRenderer?.(pageId)
   if (typeof renderer !== 'function') return fallbackPage(pageId)

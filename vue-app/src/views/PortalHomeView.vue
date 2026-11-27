@@ -8,6 +8,7 @@
         <div class="page-desc">统一承载运营看板、业务后台、风险审核与 AI 助手能力，让团队在一个入口完成查询、分析、处理和协作。</div>
         <div class="portal-home-actions">
           <button class="btn btn-secondary" @click="openSkillManager">管理技能包</button>
+          <button class="btn btn-secondary" @click="requestOnboardingGuide('home')">新手指引</button>
           <button class="btn btn-primary" @click="router.push('/agent/skill-create')">创建 Skill</button>
         </div>
       </div>
@@ -64,6 +65,7 @@ import { useRouter } from 'vue-router'
 import { useAIStore } from '@/stores/ai'
 import { useAppStore } from '@/stores/app'
 import { ensureNativeWorkbenchRuntime } from '@/adapters/legacyWorkbench/nativeWorkbenchRuntime'
+import { requestOnboardingGuide } from '@/composables/useWorkbenchOnboarding'
 
 const router   = useRouter()
 const aiStore  = useAIStore()

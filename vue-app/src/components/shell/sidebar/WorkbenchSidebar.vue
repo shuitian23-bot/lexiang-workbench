@@ -46,6 +46,7 @@
       @open-permission-manager="openPermissionManagerPage"
       @open-usage-dashboard="openUsageDashboardPage"
       @open-poc-log="openPocAdjustmentLog"
+      @open-onboarding="openOnboarding"
     />
   </div>
 
@@ -131,6 +132,7 @@ import SidebarNavGroup from '@/components/sidebar/SidebarNavGroup.vue'
 import SidebarFooter from '@/components/sidebar/SidebarFooter.vue'
 import { canAuthorScenarioPackage } from '@/domain/scenarioSkillPackages.js'
 import { useUsageDashboardAccess } from '@/composables/useUsageDashboardAccess'
+import { requestOnboardingGuide } from '@/composables/useWorkbenchOnboarding'
 
 const router   = useRouter()
 const route    = useRoute()
@@ -154,6 +156,15 @@ const pocLogVisible = ref(false)
 const pocReleaseLedger = ref({ records: {} })
 
 const basePocLogRecords = [
+  {
+    time: '2026-11-18',
+    releaseKey: 'workbench-onboarding-20261118',
+    title: '工作台新手指引',
+    changePoint: '首次访问以序号介绍权限申请、业务类型菜单、AI 助手、输入框和技能包。',
+    detail: '从左下角账号入口认识权限申请，再按业务类型了解菜单、AI 助手和输入框。指引进入 AI 输入框时不会自动发送；首次实际发送任务时仍需确认使用提示。技能包介绍会打开业务面板，依次认识搜索筛选、能力卡片、启停开关及返回 AI 使用；完成指引后自动关闭面板。权限申请指引随实际申请类型及阶段展示，不自动填写或提交；当前 POC 与实际权限生效边界保留。每个账号在当前浏览器分别记忆查看状态，可跳过、关闭并重新查看。',
+    deployTargets: [],
+    status: '发布状态以环境记录为准'
+  },
   {
     time: '2026-11-10',
     releaseKey: 'workbench-login-flow-20261110',
@@ -1123,6 +1134,10 @@ function openPermissionManagerPage() {
   appStore.ensureStaticTab('agent.permissions')
   appStore.setActiveStaticTab('agent.permissions')
   router.push('/agent/permissions')
+}
+function openOnboarding() {
+  closeUserMenu()
+  requestOnboardingGuide('home')
 }
 async function openUsageDashboardPage() {
   await ensureUsageDashboardAccess()

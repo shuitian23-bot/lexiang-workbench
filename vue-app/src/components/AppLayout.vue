@@ -30,6 +30,7 @@
   <AppAIPanel />
   <SkillPackageFeedback />
   <AiUsageNotice />
+  <WorkbenchOnboarding />
 </template>
 
 <script setup>
@@ -42,6 +43,7 @@ import AppTopbar    from './shell/topbar/WorkbenchTopbar.vue'
 import AppAIPanel   from './shell/agent/WorkbenchAgentPanel.vue'
 import SkillPackageFeedback from './agent/SkillPackageFeedback.vue'
 import AiUsageNotice from './agent/AiUsageNotice.vue'
+import WorkbenchOnboarding from './onboarding/WorkbenchOnboarding.vue'
 import TempTabView  from './TempTabView.vue'
 
 const appStore = useAppStore()
