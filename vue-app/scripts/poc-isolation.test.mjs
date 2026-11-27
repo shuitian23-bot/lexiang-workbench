@@ -180,7 +180,7 @@ test('A valid full-workbench browser marker restores all administrator menus on 
   assert.equal(page.store.user, 'admin')
   assert.equal(page.store.role, '平台管理员')
   assert.deepEqual(plain(page.store.permissions), ['*'])
-  assert.deepEqual(Object.keys(page.store.filteredMenuTree), ['dashboard', 'geo', 'employee', 'lead', 'order', 'advertising', 'aiinspect', 'promotion', 'reviews', 'sales'])
+  assert.deepEqual(Object.keys(page.store.filteredMenuTree), ['dashboard', 'geo', 'employee', 'lead', 'order', 'advertising', 'dataCenter', 'aiinspect', 'promotion', 'reviews', 'sales'])
   assert.equal(page.requests.length, 0)
   assert.equal(page.paths.routerBase, '/admin-vue/poc/workbench/')
 })

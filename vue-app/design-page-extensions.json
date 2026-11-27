@@ -2,6 +2,16 @@
   "schemaVersion": 1,
   "pages": [
     {
+      "pageId": "dataCenter.channelCodes",
+      "label": "渠道监测码管理",
+      "route": "/data-center/channel-codes",
+      "pageType": "T7",
+      "components": ["C1", "C2", "C3", "C8", "C9"],
+      "implementation": "O1",
+      "visualStatus": "VA-0",
+      "remainingStates": ["使用 V5 本地演示数据，页面操作不写入业务后台"]
+    },
+    {
       "pageId": "agent.usageDashboard",
       "label": "使用数据看板",
       "route": "/agent/usage-dashboard",
