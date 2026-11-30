@@ -11,7 +11,6 @@ import ListSurface from '@/components/content/ListSurface.vue'
 import Pagination from '@/components/content/Pagination.vue'
 import StatusTag from '@/components/content/StatusTag.vue'
 import { AGREEMENT_PRODUCT_TABS, normalizeAgreementProductTab, queryAgreementProducts } from '@/services/agreementProducts'
-import { showWorkbenchToast } from '@/services/toast'
 import { useAppStore } from '@/stores/app'
 
 type ProductTab = (typeof AGREEMENT_PRODUCT_TABS)[number]['key']
@@ -19,6 +18,7 @@ type ProductFilters = {
   projectNo: string
   name: string
   productStatus: string
+  customerType: string
   publishedStart: string
   publishedEnd: string
   expiresStart: string
@@ -34,15 +34,17 @@ const currentPage = ref(1)
 const isTab = (value: unknown): value is ProductTab => AGREEMENT_PRODUCT_TABS.some(tab => tab.key === value)
 const activeTab = ref<ProductTab>(normalizeAgreementProductTab(route.query.tab) as ProductTab)
 
-const emptyFilters = (): ProductFilters => ({
+const defaultFilters: ProductFilters = {
   projectNo: '',
   name: '',
   productStatus: '全部',
+  customerType: '全部',
   publishedStart: '',
   publishedEnd: '',
   expiresStart: '',
   expiresEnd: ''
-})
+}
+const emptyFilters = () => ({ ...defaultFilters })
 const draftFilters = reactive<ProductFilters>(emptyFilters())
 const appliedFilters = ref<ProductFilters>(emptyFilters())
 const result = computed(() => queryAgreementProducts({
@@ -51,7 +53,8 @@ const result = computed(() => queryAgreementProducts({
   page: currentPage.value,
   pageSize: PAGE_SIZE
 }))
-const hasAppliedFilters = computed(() => Object.entries(appliedFilters.value).some(([, value]) => value && value !== '全部'))
+const hasAppliedFilters = computed(() => Object.entries(appliedFilters.value)
+  .some(([key, value]) => value.trim() !== defaultFilters[key as keyof ProductFilters]))
 const tabItems = computed(() => AGREEMENT_PRODUCT_TABS.map(tab => ({
   ...tab,
   count: queryAgreementProducts({ tab: tab.key, filters: appliedFilters.value }).total
@@ -93,11 +96,11 @@ function changeTab(key: string) {
 }
 
 function proxyOrder() {
-  showWorkbenchToast('代客下单能力待接入业务系统；当前未创建真实订单。')
+  router.push('/sales/agreement-members')
 }
 
 function statusTone(status: string) {
-  if (['在售', '已下单'].includes(status)) return 'success'
+  if (['已发布', '已下单'].includes(status)) return 'success'
   if (status === '缺货下架') return 'danger'
   if (['即将过期', '待追加'].includes(status)) return 'warning'
   return 'neutral'
@@ -121,17 +124,25 @@ onMounted(() => appStore.ensureStaticTab(PAGE_ID))
       <template #actions><button class="btn btn-primary" type="button" @click="proxyOrder">代客下单</button></template>
     </ContentPageHeader>
 
-    <div class="sales-demo-notice" role="note">当前为本地演示协议产品；查询和代客下单不会写入业务系统。</div>
+    <div class="sales-demo-notice" role="note">当前为本地演示。点击“代客下单”进入协议会员管理，不会创建真实订单。</div>
 
     <div class="agreement-products-workspace">
       <form data-filter-layout class="sales-filter-grid standard-filter-controls" aria-label="协议产品查询" @submit.prevent="applyFilters">
         <FilterField layout="placeholder" label="立项编号" data-filter-condition>
           <input v-model="draftFilters.projectNo" type="search" placeholder="立项编号" autocomplete="off" />
         </FilterField>
+        <FilterField layout="placeholder" label="客户类型" data-filter-condition>
+          <FilterSelect v-model="draftFilters.customerType" label="客户类型">
+            <option value="全部">全部</option>
+            <option value="直销">直销</option>
+            <option value="SI">SI</option>
+            <option value="渠道">渠道</option>
+          </FilterSelect>
+        </FilterField>
         <FilterField layout="placeholder" label="产品状态" data-filter-condition>
           <FilterSelect v-model="draftFilters.productStatus" label="产品状态">
             <option value="全部">全部</option>
-            <option value="在售">在售</option>
+            <option value="已发布">已发布</option>
             <option value="缺货下架">缺货下架</option>
             <option value="即将过期">即将过期</option>
             <option value="待追加">待追加</option>
@@ -139,7 +150,7 @@ onMounted(() => appStore.ensureStaticTab(PAGE_ID))
           </FilterSelect>
         </FilterField>
         <FilterField layout="placeholder" label="名称查询" data-filter-condition data-filter-span="2" class="agreement-product-filter__name">
-          <input v-model="draftFilters.name" type="search" placeholder="客户名称 / 产品名称 / 产品编号 / 配置信息" autocomplete="off" />
+          <input v-model="draftFilters.name" type="search" placeholder="客户名称 / 产品名称 / 产品编号 / 配置信息" title="支持客户、SI、渠道、产品和立项名称，以及产品编号和配置信息" autocomplete="off" />
         </FilterField>
         <FilterField layout="placeholder" label="发布时间" data-filter-condition data-filter-span="2" group class="sales-filter-grid__range">
           <span v-if="draftFilters.publishedStart || draftFilters.publishedEnd" class="sales-range-caption" aria-hidden="true">发布时间</span>

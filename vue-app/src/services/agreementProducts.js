@@ -14,8 +14,8 @@ export function normalizeAgreementProductTab(value) {
 export const AGREEMENT_PRODUCTS = [
   { projectNo: 'LP20261025', publishedAt: '2026-10-26', validFrom: '2026-10-26', expiresAt: '2027-04-30', customer: '中州云计算有限公司', customerType: '渠道', productName: 'ThinkCentre M90q Gen 5', configuration: 'i7 / 32G / 1T SSD', productStatus: '待追加', productCode: 'CTO-M90QG5-032', lastOrderAt: '—', stock: '0 / 40' },
   { projectNo: 'LP20261020', publishedAt: '2026-10-22', validFrom: '2026-10-22', expiresAt: '2027-02-28', customer: '新城公共交通集团', customerType: '直销', productName: 'ThinkVision T24i-30', configuration: '23.8英寸 / IPS', productStatus: '待追加', productCode: 'MTM-T24I30', lastOrderAt: '—', stock: '0 / 180' },
-  { projectNo: 'LP20261001', publishedAt: '2026-10-15', validFrom: '2026-10-15', expiresAt: '2026-12-31', customer: '华北银行股份有限公司', customerType: '直销', productName: 'ThinkCentre M730q-D116', configuration: 'i5 / 8G / 512G SSD', productStatus: '在售', productCode: 'CTO-M730Q-001', lastOrderAt: '2026-11-02 10:18', stock: '86 / 100' },
-  { projectNo: 'LP20260918', publishedAt: '2026-09-20', validFrom: '2026-09-20', expiresAt: '2027-03-31', customer: '海州市政务服务中心', customerType: '渠道', productName: '启天M630 Q470 13.6升', configuration: 'i5 / 16G / 1T SSD', productStatus: '在售', productCode: 'MTM-M630-470', lastOrderAt: '2026-10-28 14:03', stock: '132 / 200' },
+  { projectNo: 'LP20261001', publishedAt: '2026-10-15', validFrom: '2026-10-15', expiresAt: '2026-12-31', customer: '华北银行股份有限公司', customerType: '直销', productName: 'ThinkCentre M730q-D116', configuration: 'i5 / 8G / 512G SSD', productStatus: '已发布', productCode: 'CTO-M730Q-001', lastOrderAt: '2026-11-02 10:18', stock: '86 / 100' },
+  { projectNo: 'LP20260918', publishedAt: '2026-09-20', validFrom: '2026-09-20', expiresAt: '2027-03-31', customer: '海州市政务服务中心', customerType: 'SI', productName: '启天M630 Q470 13.6升', configuration: 'i5 / 16G / 1T SSD', productStatus: '已发布', productCode: 'MTM-M630-470', lastOrderAt: '2026-10-28 14:03', stock: '132 / 200' },
   { projectNo: 'LP20260806', publishedAt: '2026-08-08', validFrom: '2026-08-08', expiresAt: '2026-11-30', customer: '星海智能制造有限公司', customerType: '直销', productName: 'ThinkStation P3 Tower', configuration: 'i7 / 32G / 1T SSD', productStatus: '缺货下架', productCode: 'CTO-P3T-032', lastOrderAt: '2026-10-12 09:20', stock: '0 / 60' },
   { projectNo: 'LP20260722', publishedAt: '2026-07-25', validFrom: '2026-07-25', expiresAt: '2026-12-20', customer: '南岭通信服务有限公司', customerType: '渠道', productName: '扬天S660 一体机', configuration: 'i5 / 16G / 512G SSD', productStatus: '缺货下架', productCode: 'MTM-S660-512', lastOrderAt: '2026-09-30 16:42', stock: '0 / 120' },
   { projectNo: 'LP20260712', publishedAt: '2026-07-15', validFrom: '2026-07-15', expiresAt: '2026-11-25', customer: '北城建筑设计院', customerType: '渠道', productName: 'ThinkBook 16+', configuration: 'Ultra 7 / 32G / 1T SSD', productStatus: '即将过期', productCode: 'MTM-TB16P-032', lastOrderAt: '2026-10-08 13:22', stock: '11 / 50' },
@@ -35,6 +35,7 @@ const EMPTY_FILTERS = {
   projectNo: '',
   name: '',
   productStatus: '全部',
+  customerType: '全部',
   publishedStart: '',
   publishedEnd: '',
   expiresStart: '',
@@ -63,8 +64,11 @@ export function queryAgreementProducts(options = {}) {
   const rows = AGREEMENT_PRODUCTS.filter((row) => (
     (!tabStatus || row.productStatus === tabStatus)
     && (!projectNo || normalize(row.projectNo).includes(projectNo))
-    && (!name || normalize(`${row.customer} ${row.productName} ${row.productCode} ${row.configuration}`).includes(name))
+    && (!name || normalize([
+      row.customer, row.siName, row.channelName, row.productName, row.projectName, row.productCode, row.configuration
+    ].filter(Boolean).join(' ')).includes(name))
     && (filters.productStatus === '全部' || row.productStatus === filters.productStatus)
+    && (filters.customerType === '全部' || row.customerType === filters.customerType)
     && (!filters.publishedStart || row.publishedAt >= filters.publishedStart)
     && (!filters.publishedEnd || row.publishedAt <= filters.publishedEnd)
     && (!filters.expiresStart || row.expiresAt >= filters.expiresStart)
