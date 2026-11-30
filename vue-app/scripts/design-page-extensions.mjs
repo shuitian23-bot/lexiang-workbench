@@ -1,4 +1,4 @@
-import { cpSync, existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -17,6 +17,16 @@ function regularTree(root) {
     requireValue(!entry.isSymbolicLink(), `设计检查不接受符号链接：${file}`)
     if (entry.isDirectory()) regularTree(file)
     else requireValue(entry.isFile(), `设计检查不接受特殊文件：${file}`)
+  }
+}
+
+function copyRegularTree(source, destination) {
+  mkdirSync(destination, { recursive: true })
+  for (const entry of readdirSync(source, { withFileTypes: true })) {
+    const from = join(source, entry.name)
+    const to = join(destination, entry.name)
+    if (entry.isDirectory()) copyRegularTree(from, to)
+    else copyFileSync(from, to)
   }
 }
 
@@ -69,7 +79,7 @@ export function withProjectPageExtensions(projectRoot, skillRoot, runChecker) {
   const temporary = mkdtempSync(join(tmpdir(), 'portal-design-check-'))
   try {
     const copy = join(temporary, 'portal-workbench-ui-0914')
-    cpSync(skillRoot, copy, { recursive: true })
+    copyRegularTree(skillRoot, copy)
     // Git may check out Markdown with CRLF on Windows. Normalize only this
     // temporary overlay so the first appended row starts at a real line boundary.
     const matrix = readFileSync(join(copy, matrixPath), 'utf8').replace(/\r\n/g, '\n')

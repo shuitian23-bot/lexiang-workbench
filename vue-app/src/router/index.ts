@@ -235,6 +235,14 @@ router.beforeEach(async (to) => {
   }
   const appStore = useAppStore()
 
+  if (import.meta.env.DEV &&
+      ['127.0.0.1', 'localhost'].includes(window.location.hostname) &&
+      ['/pipeline/annotate', '/hidden/pipeline/task', '/hidden/pipeline/monitor'].includes(to.path) &&
+      to.query.localQueryPreview === '1') {
+    appStore.usePreviewSession('Query 预览')
+    return true
+  }
+
   if (to.path === '/login' || to.path === '/adfs-login') {
     if (appStore.user) return '/portal/home'
     return true
