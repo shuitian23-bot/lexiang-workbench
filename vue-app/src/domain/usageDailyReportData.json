@@ -1,7 +1,7 @@
 {
   "source": {
-    "filename": "aiwork日报-20261126.xlsx",
-    "sha256": "740ccd6194ee449fc320e667109479f9f71a6568e12a300b8767716b985a520f",
+    "filename": "aiwork日报-20261128.xlsx",
+    "sha256": "ff9be6e0803fded82875cab2d0a5a94523bb8186f43cb6716f6df1dc3266b39f",
     "sheets": [
       "核心数据概览",
       "skill数据明细",
@@ -9,23 +9,23 @@
     ],
     "overviewRange": {
       "startDate": "2026-08-18",
-      "endDate": "2026-11-26"
+      "endDate": "2026-11-28"
     },
     "detailRange": {
       "startDate": "2026-10-08",
-      "endDate": "2026-11-26"
+      "endDate": "2026-11-27"
     },
     "counts": {
-      "overviewRows": 101,
-      "detailRows": 299,
-      "skills": 95,
+      "overviewRows": 103,
+      "detailRows": 311,
+      "skills": 96,
       "creators": 15,
-      "unknownCreatorRows": 31,
-      "missingModuleRows": 53
+      "unknownCreatorRows": 32,
+      "missingModuleRows": 55
     },
     "reportDetailRange": {
-      "startDate": "2026-10-29",
-      "endDate": "2026-11-26"
+      "startDate": "2026-11-02",
+      "endDate": "2026-11-27"
     },
     "detailHistory": [
       {
@@ -48,6 +48,13 @@
         "startDate": "2026-10-28",
         "endDate": "2026-10-28",
         "detailRows": 20
+      },
+      {
+        "filename": "aiwork日报-20261126.xlsx",
+        "sha256": "740ccd6194ee449fc320e667109479f9f71a6568e12a300b8767716b985a520f",
+        "startDate": "2026-10-29",
+        "endDate": "2026-10-30",
+        "detailRows": 16
       }
     ]
   },
@@ -2698,6 +2705,54 @@
       "failed": 10,
       "firstTokenSeconds": 8.1,
       "sourceRow": 102
+    },
+    {
+      "date": "2026-11-27",
+      "loginDau": 54,
+      "loginWau": 123,
+      "loginMau": 163,
+      "aiDau": 9,
+      "aiWau": 42,
+      "aiMau": 76,
+      "totalUsers": 272,
+      "loginWauRate": 0.4522,
+      "aiWauRate": 0.1544,
+      "queries": 44,
+      "tasks": 29,
+      "taskSuccess": 25,
+      "taskFailed": 4,
+      "totalSkills": 152,
+      "newSkills": 0,
+      "calledSkills": 12,
+      "calls": 32,
+      "success": 28,
+      "failed": 4,
+      "firstTokenSeconds": 4.88,
+      "sourceRow": 103
+    },
+    {
+      "date": "2026-11-28",
+      "loginDau": 4,
+      "loginWau": 123,
+      "loginMau": 163,
+      "aiDau": 0,
+      "aiWau": 42,
+      "aiMau": 75,
+      "totalUsers": 272,
+      "loginWauRate": 0.4522,
+      "aiWauRate": 0.1544,
+      "queries": 0,
+      "tasks": 0,
+      "taskSuccess": 0,
+      "taskFailed": 0,
+      "totalSkills": 152,
+      "newSkills": 0,
+      "calledSkills": 0,
+      "calls": 0,
+      "success": 0,
+      "failed": 0,
+      "firstTokenSeconds": null,
+      "sourceRow": 104
     }
   ],
   "detailRows": [
@@ -5009,7 +5064,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 18
+      "sourceRow": 2
     },
     {
       "date": "2026-11-02",
@@ -5030,7 +5085,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 19
+      "sourceRow": 3
     },
     {
       "date": "2026-11-02",
@@ -5051,7 +5106,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 20
+      "sourceRow": 4
     },
     {
       "date": "2026-11-02",
@@ -5072,7 +5127,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 21
+      "sourceRow": 5
     },
     {
       "date": "2026-11-02",
@@ -5093,7 +5148,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 22
+      "sourceRow": 6
     },
     {
       "date": "2026-11-02",
@@ -5114,7 +5169,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 23
+      "sourceRow": 7
     },
     {
       "date": "2026-11-02",
@@ -5135,7 +5190,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 24
+      "sourceRow": 8
     },
     {
       "date": "2026-11-02",
@@ -5156,7 +5211,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 25
+      "sourceRow": 9
     },
     {
       "date": "2026-11-03",
@@ -5177,7 +5232,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 26
+      "sourceRow": 10
     },
     {
       "date": "2026-11-03",
@@ -5198,7 +5253,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 27
+      "sourceRow": 11
     },
     {
       "date": "2026-11-03",
@@ -5219,7 +5274,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 28
+      "sourceRow": 12
     },
     {
       "date": "2026-11-03",
@@ -5240,7 +5295,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 29
+      "sourceRow": 13
     },
     {
       "date": "2026-11-03",
@@ -5261,7 +5316,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 30
+      "sourceRow": 14
     },
     {
       "date": "2026-11-03",
@@ -5282,7 +5337,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 31
+      "sourceRow": 15
     },
     {
       "date": "2026-11-03",
@@ -5303,7 +5358,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 32
+      "sourceRow": 16
     },
     {
       "date": "2026-11-03",
@@ -5324,7 +5379,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 33
+      "sourceRow": 17
     },
     {
       "date": "2026-11-03",
@@ -5345,7 +5400,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 34
+      "sourceRow": 18
     },
     {
       "date": "2026-11-03",
@@ -5366,7 +5421,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 35
+      "sourceRow": 19
     },
     {
       "date": "2026-11-03",
@@ -5387,7 +5442,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 36
+      "sourceRow": 20
     },
     {
       "date": "2026-11-03",
@@ -5408,7 +5463,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 37
+      "sourceRow": 21
     },
     {
       "date": "2026-11-03",
@@ -5429,7 +5484,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 38
+      "sourceRow": 22
     },
     {
       "date": "2026-11-03",
@@ -5450,7 +5505,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 39
+      "sourceRow": 23
     },
     {
       "date": "2026-11-04",
@@ -5471,7 +5526,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 40
+      "sourceRow": 24
     },
     {
       "date": "2026-11-04",
@@ -5492,7 +5547,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 41
+      "sourceRow": 25
     },
     {
       "date": "2026-11-04",
@@ -5513,7 +5568,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 42
+      "sourceRow": 26
     },
     {
       "date": "2026-11-04",
@@ -5534,7 +5589,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 43
+      "sourceRow": 27
     },
     {
       "date": "2026-11-04",
@@ -5555,7 +5610,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 44
+      "sourceRow": 28
     },
     {
       "date": "2026-11-04",
@@ -5576,7 +5631,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 45
+      "sourceRow": 29
     },
     {
       "date": "2026-11-04",
@@ -5597,7 +5652,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 46
+      "sourceRow": 30
     },
     {
       "date": "2026-11-04",
@@ -5618,7 +5673,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 47
+      "sourceRow": 31
     },
     {
       "date": "2026-11-04",
@@ -5639,7 +5694,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 48
+      "sourceRow": 32
     },
     {
       "date": "2026-11-05",
@@ -5660,7 +5715,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 49
+      "sourceRow": 33
     },
     {
       "date": "2026-11-05",
@@ -5681,7 +5736,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 50
+      "sourceRow": 34
     },
     {
       "date": "2026-11-05",
@@ -5702,7 +5757,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 51
+      "sourceRow": 35
     },
     {
       "date": "2026-11-05",
@@ -5723,7 +5778,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 52
+      "sourceRow": 36
     },
     {
       "date": "2026-11-05",
@@ -5744,7 +5799,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 53
+      "sourceRow": 37
     },
     {
       "date": "2026-11-05",
@@ -5765,7 +5820,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 54
+      "sourceRow": 38
     },
     {
       "date": "2026-11-05",
@@ -5786,7 +5841,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 55
+      "sourceRow": 39
     },
     {
       "date": "2026-11-05",
@@ -5807,7 +5862,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 56
+      "sourceRow": 40
     },
     {
       "date": "2026-11-06",
@@ -5828,7 +5883,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 57
+      "sourceRow": 41
     },
     {
       "date": "2026-11-06",
@@ -5849,7 +5904,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 58
+      "sourceRow": 42
     },
     {
       "date": "2026-11-06",
@@ -5870,7 +5925,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 59
+      "sourceRow": 43
     },
     {
       "date": "2026-11-06",
@@ -5891,7 +5946,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 60
+      "sourceRow": 44
     },
     {
       "date": "2026-11-06",
@@ -5912,7 +5967,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 61
+      "sourceRow": 45
     },
     {
       "date": "2026-11-06",
@@ -5933,7 +5988,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 62
+      "sourceRow": 46
     },
     {
       "date": "2026-11-06",
@@ -5954,7 +6009,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 63
+      "sourceRow": 47
     },
     {
       "date": "2026-11-06",
@@ -5975,7 +6030,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 64
+      "sourceRow": 48
     },
     {
       "date": "2026-11-06",
@@ -5996,7 +6051,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 65
+      "sourceRow": 49
     },
     {
       "date": "2026-11-06",
@@ -6017,7 +6072,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 66
+      "sourceRow": 50
     },
     {
       "date": "2026-11-06",
@@ -6038,7 +6093,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 67
+      "sourceRow": 51
     },
     {
       "date": "2026-11-06",
@@ -6059,7 +6114,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 68
+      "sourceRow": 52
     },
     {
       "date": "2026-11-08",
@@ -6080,7 +6135,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 69
+      "sourceRow": 53
     },
     {
       "date": "2026-11-09",
@@ -6101,7 +6156,7 @@
       "dislikes": 0,
       "likeRate": 1,
       "dislikeRate": 0,
-      "sourceRow": 70
+      "sourceRow": 54
     },
     {
       "date": "2026-11-09",
@@ -6122,7 +6177,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 71
+      "sourceRow": 55
     },
     {
       "date": "2026-11-09",
@@ -6143,7 +6198,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 72
+      "sourceRow": 56
     },
     {
       "date": "2026-11-09",
@@ -6164,7 +6219,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 73
+      "sourceRow": 57
     },
     {
       "date": "2026-11-09",
@@ -6185,7 +6240,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 74
+      "sourceRow": 58
     },
     {
       "date": "2026-11-09",
@@ -6206,7 +6261,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 75
+      "sourceRow": 59
     },
     {
       "date": "2026-11-09",
@@ -6227,7 +6282,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 76
+      "sourceRow": 60
     },
     {
       "date": "2026-11-09",
@@ -6248,7 +6303,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 77
+      "sourceRow": 61
     },
     {
       "date": "2026-11-09",
@@ -6269,7 +6324,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 78
+      "sourceRow": 62
     },
     {
       "date": "2026-11-10",
@@ -6290,7 +6345,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 79
+      "sourceRow": 63
     },
     {
       "date": "2026-11-10",
@@ -6311,7 +6366,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 80
+      "sourceRow": 64
     },
     {
       "date": "2026-11-10",
@@ -6332,7 +6387,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 81
+      "sourceRow": 65
     },
     {
       "date": "2026-11-10",
@@ -6353,7 +6408,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 82
+      "sourceRow": 66
     },
     {
       "date": "2026-11-10",
@@ -6374,7 +6429,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 83
+      "sourceRow": 67
     },
     {
       "date": "2026-11-10",
@@ -6395,7 +6450,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 84
+      "sourceRow": 68
     },
     {
       "date": "2026-11-10",
@@ -6416,7 +6471,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 85
+      "sourceRow": 69
     },
     {
       "date": "2026-11-10",
@@ -6437,7 +6492,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 86
+      "sourceRow": 70
     },
     {
       "date": "2026-11-10",
@@ -6458,7 +6513,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 87
+      "sourceRow": 71
     },
     {
       "date": "2026-11-10",
@@ -6479,7 +6534,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 88
+      "sourceRow": 72
     },
     {
       "date": "2026-11-10",
@@ -6500,7 +6555,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 89
+      "sourceRow": 73
     },
     {
       "date": "2026-11-10",
@@ -6521,7 +6576,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 90
+      "sourceRow": 74
     },
     {
       "date": "2026-11-10",
@@ -6542,7 +6597,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 91
+      "sourceRow": 75
     },
     {
       "date": "2026-11-10",
@@ -6563,7 +6618,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 92
+      "sourceRow": 76
     },
     {
       "date": "2026-11-11",
@@ -6584,7 +6639,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 93
+      "sourceRow": 77
     },
     {
       "date": "2026-11-11",
@@ -6605,7 +6660,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 94
+      "sourceRow": 78
     },
     {
       "date": "2026-11-11",
@@ -6626,7 +6681,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 95
+      "sourceRow": 79
     },
     {
       "date": "2026-11-11",
@@ -6647,7 +6702,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 96
+      "sourceRow": 80
     },
     {
       "date": "2026-11-11",
@@ -6668,7 +6723,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 97
+      "sourceRow": 81
     },
     {
       "date": "2026-11-11",
@@ -6689,7 +6744,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 98
+      "sourceRow": 82
     },
     {
       "date": "2026-11-11",
@@ -6710,7 +6765,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 99
+      "sourceRow": 83
     },
     {
       "date": "2026-11-11",
@@ -6731,7 +6786,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 100
+      "sourceRow": 84
     },
     {
       "date": "2026-11-11",
@@ -6752,7 +6807,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 101
+      "sourceRow": 85
     },
     {
       "date": "2026-11-11",
@@ -6773,7 +6828,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 102
+      "sourceRow": 86
     },
     {
       "date": "2026-11-12",
@@ -6794,7 +6849,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 103
+      "sourceRow": 87
     },
     {
       "date": "2026-11-12",
@@ -6815,7 +6870,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 104
+      "sourceRow": 88
     },
     {
       "date": "2026-11-12",
@@ -6836,7 +6891,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 105
+      "sourceRow": 89
     },
     {
       "date": "2026-11-12",
@@ -6857,7 +6912,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 106
+      "sourceRow": 90
     },
     {
       "date": "2026-11-12",
@@ -6878,7 +6933,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 107
+      "sourceRow": 91
     },
     {
       "date": "2026-11-12",
@@ -6899,7 +6954,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 108
+      "sourceRow": 92
     },
     {
       "date": "2026-11-12",
@@ -6920,7 +6975,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 109
+      "sourceRow": 93
     },
     {
       "date": "2026-11-12",
@@ -6941,7 +6996,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 110
+      "sourceRow": 94
     },
     {
       "date": "2026-11-13",
@@ -6962,7 +7017,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 111
+      "sourceRow": 95
     },
     {
       "date": "2026-11-13",
@@ -6983,7 +7038,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 112
+      "sourceRow": 96
     },
     {
       "date": "2026-11-13",
@@ -7004,7 +7059,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 113
+      "sourceRow": 97
     },
     {
       "date": "2026-11-13",
@@ -7025,7 +7080,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 114
+      "sourceRow": 98
     },
     {
       "date": "2026-11-13",
@@ -7046,7 +7101,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 115
+      "sourceRow": 99
     },
     {
       "date": "2026-11-13",
@@ -7067,7 +7122,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 116
+      "sourceRow": 100
     },
     {
       "date": "2026-11-16",
@@ -7088,7 +7143,7 @@
       "dislikes": 0,
       "likeRate": 1,
       "dislikeRate": 0,
-      "sourceRow": 117
+      "sourceRow": 101
     },
     {
       "date": "2026-11-16",
@@ -7109,7 +7164,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 118
+      "sourceRow": 102
     },
     {
       "date": "2026-11-16",
@@ -7130,7 +7185,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 119
+      "sourceRow": 103
     },
     {
       "date": "2026-11-16",
@@ -7151,7 +7206,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 120
+      "sourceRow": 104
     },
     {
       "date": "2026-11-16",
@@ -7172,7 +7227,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 121
+      "sourceRow": 105
     },
     {
       "date": "2026-11-16",
@@ -7193,7 +7248,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 122
+      "sourceRow": 106
     },
     {
       "date": "2026-11-16",
@@ -7214,7 +7269,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 123
+      "sourceRow": 107
     },
     {
       "date": "2026-11-16",
@@ -7235,7 +7290,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 124
+      "sourceRow": 108
     },
     {
       "date": "2026-11-16",
@@ -7256,7 +7311,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 125
+      "sourceRow": 109
     },
     {
       "date": "2026-11-17",
@@ -7277,7 +7332,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 126
+      "sourceRow": 110
     },
     {
       "date": "2026-11-17",
@@ -7298,7 +7353,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 127
+      "sourceRow": 111
     },
     {
       "date": "2026-11-17",
@@ -7319,7 +7374,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 128
+      "sourceRow": 112
     },
     {
       "date": "2026-11-17",
@@ -7340,7 +7395,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 129
+      "sourceRow": 113
     },
     {
       "date": "2026-11-18",
@@ -7361,7 +7416,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 130
+      "sourceRow": 114
     },
     {
       "date": "2026-11-18",
@@ -7382,7 +7437,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 131
+      "sourceRow": 115
     },
     {
       "date": "2026-11-18",
@@ -7403,7 +7458,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 132
+      "sourceRow": 116
     },
     {
       "date": "2026-11-18",
@@ -7424,7 +7479,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 133
+      "sourceRow": 117
     },
     {
       "date": "2026-11-18",
@@ -7445,7 +7500,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 134
+      "sourceRow": 118
     },
     {
       "date": "2026-11-18",
@@ -7466,7 +7521,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 135
+      "sourceRow": 119
     },
     {
       "date": "2026-11-18",
@@ -7487,7 +7542,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 136
+      "sourceRow": 120
     },
     {
       "date": "2026-11-18",
@@ -7508,7 +7563,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 137
+      "sourceRow": 121
     },
     {
       "date": "2026-11-19",
@@ -7529,7 +7584,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 138
+      "sourceRow": 122
     },
     {
       "date": "2026-11-19",
@@ -7550,7 +7605,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 139
+      "sourceRow": 123
     },
     {
       "date": "2026-11-19",
@@ -7571,7 +7626,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 140
+      "sourceRow": 124
     },
     {
       "date": "2026-11-19",
@@ -7592,7 +7647,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 141
+      "sourceRow": 125
     },
     {
       "date": "2026-11-19",
@@ -7613,7 +7668,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 142
+      "sourceRow": 126
     },
     {
       "date": "2026-11-19",
@@ -7634,7 +7689,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 143
+      "sourceRow": 127
     },
     {
       "date": "2026-11-19",
@@ -7655,7 +7710,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 144
+      "sourceRow": 128
     },
     {
       "date": "2026-11-19",
@@ -7676,7 +7731,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 145
+      "sourceRow": 129
     },
     {
       "date": "2026-11-19",
@@ -7697,7 +7752,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 146
+      "sourceRow": 130
     },
     {
       "date": "2026-11-20",
@@ -7718,7 +7773,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 147
+      "sourceRow": 131
     },
     {
       "date": "2026-11-20",
@@ -7739,7 +7794,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 148
+      "sourceRow": 132
     },
     {
       "date": "2026-11-20",
@@ -7760,7 +7815,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 149
+      "sourceRow": 133
     },
     {
       "date": "2026-11-20",
@@ -7781,7 +7836,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 150
+      "sourceRow": 134
     },
     {
       "date": "2026-11-20",
@@ -7802,7 +7857,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 151
+      "sourceRow": 135
     },
     {
       "date": "2026-11-20",
@@ -7823,7 +7878,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 152
+      "sourceRow": 136
     },
     {
       "date": "2026-11-20",
@@ -7844,7 +7899,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 153
+      "sourceRow": 137
     },
     {
       "date": "2026-11-20",
@@ -7865,7 +7920,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 154
+      "sourceRow": 138
     },
     {
       "date": "2026-11-23",
@@ -7886,7 +7941,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 155
+      "sourceRow": 139
     },
     {
       "date": "2026-11-23",
@@ -7907,7 +7962,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 156
+      "sourceRow": 140
     },
     {
       "date": "2026-11-23",
@@ -7928,7 +7983,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 157
+      "sourceRow": 141
     },
     {
       "date": "2026-11-23",
@@ -7949,7 +8004,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 158
+      "sourceRow": 142
     },
     {
       "date": "2026-11-23",
@@ -7970,7 +8025,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 159
+      "sourceRow": 143
     },
     {
       "date": "2026-11-23",
@@ -7991,7 +8046,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 160
+      "sourceRow": 144
     },
     {
       "date": "2026-11-23",
@@ -8012,7 +8067,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 161
+      "sourceRow": 145
     },
     {
       "date": "2026-11-23",
@@ -8033,7 +8088,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 162
+      "sourceRow": 146
     },
     {
       "date": "2026-11-23",
@@ -8054,7 +8109,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 163
+      "sourceRow": 147
     },
     {
       "date": "2026-11-23",
@@ -8075,7 +8130,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 164
+      "sourceRow": 148
     },
     {
       "date": "2026-11-23",
@@ -8096,7 +8151,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 165
+      "sourceRow": 149
     },
     {
       "date": "2026-11-23",
@@ -8117,7 +8172,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 166
+      "sourceRow": 150
     },
     {
       "date": "2026-11-24",
@@ -8138,7 +8193,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 167
+      "sourceRow": 151
     },
     {
       "date": "2026-11-24",
@@ -8159,7 +8214,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 168
+      "sourceRow": 152
     },
     {
       "date": "2026-11-24",
@@ -8180,7 +8235,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 169
+      "sourceRow": 153
     },
     {
       "date": "2026-11-24",
@@ -8201,7 +8256,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 170
+      "sourceRow": 154
     },
     {
       "date": "2026-11-24",
@@ -8222,7 +8277,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 171
+      "sourceRow": 155
     },
     {
       "date": "2026-11-24",
@@ -8243,7 +8298,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 172
+      "sourceRow": 156
     },
     {
       "date": "2026-11-24",
@@ -8264,7 +8319,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 173
+      "sourceRow": 157
     },
     {
       "date": "2026-11-24",
@@ -8285,7 +8340,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 174
+      "sourceRow": 158
     },
     {
       "date": "2026-11-24",
@@ -8306,7 +8361,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 175
+      "sourceRow": 159
     },
     {
       "date": "2026-11-25",
@@ -8327,7 +8382,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 176
+      "sourceRow": 160
     },
     {
       "date": "2026-11-25",
@@ -8348,7 +8403,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 177
+      "sourceRow": 161
     },
     {
       "date": "2026-11-25",
@@ -8369,7 +8424,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 178
+      "sourceRow": 162
     },
     {
       "date": "2026-11-25",
@@ -8390,7 +8445,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 179
+      "sourceRow": 163
     },
     {
       "date": "2026-11-25",
@@ -8411,7 +8466,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 180
+      "sourceRow": 164
     },
     {
       "date": "2026-11-25",
@@ -8432,7 +8487,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 181
+      "sourceRow": 165
     },
     {
       "date": "2026-11-25",
@@ -8453,7 +8508,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 182
+      "sourceRow": 166
     },
     {
       "date": "2026-11-25",
@@ -8474,7 +8529,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 183
+      "sourceRow": 167
     },
     {
       "date": "2026-11-25",
@@ -8495,7 +8550,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 184
+      "sourceRow": 168
     },
     {
       "date": "2026-11-25",
@@ -8516,7 +8571,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 185
+      "sourceRow": 169
     },
     {
       "date": "2026-11-25",
@@ -8537,7 +8592,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 186
+      "sourceRow": 170
     },
     {
       "date": "2026-11-25",
@@ -8558,7 +8613,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 187
+      "sourceRow": 171
     },
     {
       "date": "2026-11-25",
@@ -8579,7 +8634,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 188
+      "sourceRow": 172
     },
     {
       "date": "2026-11-25",
@@ -8600,7 +8655,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 189
+      "sourceRow": 173
     },
     {
       "date": "2026-11-25",
@@ -8621,7 +8676,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 190
+      "sourceRow": 174
     },
     {
       "date": "2026-11-25",
@@ -8642,7 +8697,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 191
+      "sourceRow": 175
     },
     {
       "date": "2026-11-25",
@@ -8663,7 +8718,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 192
+      "sourceRow": 176
     },
     {
       "date": "2026-11-25",
@@ -8684,7 +8739,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 193
+      "sourceRow": 177
     },
     {
       "date": "2026-11-25",
@@ -8705,7 +8760,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 194
+      "sourceRow": 178
     },
     {
       "date": "2026-11-25",
@@ -8726,7 +8781,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 195
+      "sourceRow": 179
     },
     {
       "date": "2026-11-25",
@@ -8747,7 +8802,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 196
+      "sourceRow": 180
     },
     {
       "date": "2026-11-25",
@@ -8768,7 +8823,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 197
+      "sourceRow": 181
     },
     {
       "date": "2026-11-26",
@@ -8789,7 +8844,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 198
+      "sourceRow": 182
     },
     {
       "date": "2026-11-26",
@@ -8810,7 +8865,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 199
+      "sourceRow": 183
     },
     {
       "date": "2026-11-26",
@@ -8831,7 +8886,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 200
+      "sourceRow": 184
     },
     {
       "date": "2026-11-26",
@@ -8852,7 +8907,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 201
+      "sourceRow": 185
     },
     {
       "date": "2026-11-26",
@@ -8873,7 +8928,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 202
+      "sourceRow": 186
     },
     {
       "date": "2026-11-26",
@@ -8894,7 +8949,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 203
+      "sourceRow": 187
     },
     {
       "date": "2026-11-26",
@@ -8915,7 +8970,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 204
+      "sourceRow": 188
     },
     {
       "date": "2026-11-26",
@@ -8936,7 +8991,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 205
+      "sourceRow": 189
     },
     {
       "date": "2026-11-26",
@@ -8957,7 +9012,7 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 206
+      "sourceRow": 190
     },
     {
       "date": "2026-11-26",
@@ -8978,7 +9033,259 @@
       "dislikes": 0,
       "likeRate": null,
       "dislikeRate": null,
-      "sourceRow": 207
+      "sourceRow": 191
+    },
+    {
+      "date": "2026-11-27",
+      "skillId": "config-form-query",
+      "name": "配置表单查询",
+      "module": "CMSSaaS",
+      "creatorId": "zhangcj21",
+      "creator": "zhangcj21",
+      "nameKnown": true,
+      "creatorKnown": true,
+      "moduleKnown": true,
+      "users": 3,
+      "calls": 12,
+      "success": 11,
+      "failed": 1,
+      "feedbackCount": 0,
+      "likes": 0,
+      "dislikes": 0,
+      "likeRate": null,
+      "dislikeRate": null,
+      "sourceRow": 192
+    },
+    {
+      "date": "2026-11-27",
+      "skillId": "form-data-query-export",
+      "name": "自定义表单数据查询导出",
+      "module": "CMSSaaS",
+      "creatorId": "zhangcj21",
+      "creator": "zhangcj21",
+      "nameKnown": true,
+      "creatorKnown": true,
+      "moduleKnown": true,
+      "users": 2,
+      "calls": 8,
+      "success": 5,
+      "failed": 3,
+      "feedbackCount": 0,
+      "likes": 0,
+      "dislikes": 0,
+      "likeRate": null,
+      "dislikeRate": null,
+      "sourceRow": 193
+    },
+    {
+      "date": "2026-11-27",
+      "skillId": "chatbi-analysis",
+      "name": "chatbi-analysis",
+      "module": "未标注",
+      "creatorId": "xinghy4",
+      "creator": "xinghy4",
+      "nameKnown": false,
+      "creatorKnown": true,
+      "moduleKnown": false,
+      "users": 1,
+      "calls": 3,
+      "success": 3,
+      "failed": 0,
+      "feedbackCount": 0,
+      "likes": 0,
+      "dislikes": 0,
+      "likeRate": null,
+      "dislikeRate": null,
+      "sourceRow": 194
+    },
+    {
+      "date": "2026-11-27",
+      "skillId": "benefit-platform-custom-member-list",
+      "name": "权益平台自定义会员列表",
+      "module": "会员管理",
+      "creatorId": "biwy1",
+      "creator": "biwy1",
+      "nameKnown": true,
+      "creatorKnown": true,
+      "moduleKnown": true,
+      "users": 1,
+      "calls": 1,
+      "success": 1,
+      "failed": 0,
+      "feedbackCount": 0,
+      "likes": 0,
+      "dislikes": 0,
+      "likeRate": null,
+      "dislikeRate": null,
+      "sourceRow": 195
+    },
+    {
+      "date": "2026-11-27",
+      "skillId": "employee-certification-analysis",
+      "name": "员工信息查询测试",
+      "module": "在职员工管理",
+      "creatorId": "zhangrui32",
+      "creator": "zhangrui32",
+      "nameKnown": true,
+      "creatorKnown": true,
+      "moduleKnown": true,
+      "users": 1,
+      "calls": 1,
+      "success": 1,
+      "failed": 0,
+      "feedbackCount": 0,
+      "likes": 0,
+      "dislikes": 0,
+      "likeRate": null,
+      "dislikeRate": null,
+      "sourceRow": 196
+    },
+    {
+      "date": "2026-11-27",
+      "skillId": "employee-overview",
+      "name": "员工概览",
+      "module": "在职员工管理",
+      "creatorId": "zhangrui32",
+      "creator": "zhangrui32",
+      "nameKnown": true,
+      "creatorKnown": true,
+      "moduleKnown": true,
+      "users": 1,
+      "calls": 1,
+      "success": 1,
+      "failed": 0,
+      "feedbackCount": 0,
+      "likes": 0,
+      "dislikes": 0,
+      "likeRate": null,
+      "dislikeRate": null,
+      "sourceRow": 197
+    },
+    {
+      "date": "2026-11-27",
+      "skillId": "lead-management-query-export-import",
+      "name": "留资管理查询导出导入",
+      "module": "内容管理",
+      "creatorId": "zhangcj21",
+      "creator": "zhangcj21",
+      "nameKnown": true,
+      "creatorKnown": true,
+      "moduleKnown": true,
+      "users": 1,
+      "calls": 1,
+      "success": 1,
+      "failed": 0,
+      "feedbackCount": 0,
+      "likes": 0,
+      "dislikes": 0,
+      "likeRate": null,
+      "dislikeRate": null,
+      "sourceRow": 198
+    },
+    {
+      "date": "2026-11-27",
+      "skillId": "marketing-campaign-partner-reward-data-query-and-export",
+      "name": "营销活动合伙人数据查询与导出",
+      "module": "营销中心",
+      "creatorId": "xiayan5",
+      "creator": "xiayan5",
+      "nameKnown": true,
+      "creatorKnown": true,
+      "moduleKnown": true,
+      "users": 1,
+      "calls": 1,
+      "success": 1,
+      "failed": 0,
+      "feedbackCount": 0,
+      "likes": 0,
+      "dislikes": 0,
+      "likeRate": null,
+      "dislikeRate": null,
+      "sourceRow": 199
+    },
+    {
+      "date": "2026-11-27",
+      "skillId": "member-account-cancellation-status",
+      "name": "会员账户注销状态查询",
+      "module": "会员管理",
+      "creatorId": "zhangrui32",
+      "creator": "zhangrui32",
+      "nameKnown": true,
+      "creatorKnown": true,
+      "moduleKnown": true,
+      "users": 1,
+      "calls": 1,
+      "success": 1,
+      "failed": 0,
+      "feedbackCount": 0,
+      "likes": 0,
+      "dislikes": 0,
+      "likeRate": null,
+      "dislikeRate": null,
+      "sourceRow": 200
+    },
+    {
+      "date": "2026-11-27",
+      "skillId": "order-statement-query-export",
+      "name": "订单报表数据查询及导出",
+      "module": "订单管理",
+      "creatorId": "zhangrui32",
+      "creator": "zhangrui32",
+      "nameKnown": true,
+      "creatorKnown": true,
+      "moduleKnown": true,
+      "users": 1,
+      "calls": 1,
+      "success": 1,
+      "failed": 0,
+      "feedbackCount": 0,
+      "likes": 0,
+      "dislikes": 0,
+      "likeRate": null,
+      "dislikeRate": null,
+      "sourceRow": 201
+    },
+    {
+      "date": "2026-11-27",
+      "skillId": "seo-article-list-query",
+      "name": "SEO文章列表查询",
+      "module": "内容管理",
+      "creatorId": "zhangcj21",
+      "creator": "zhangcj21",
+      "nameKnown": true,
+      "creatorKnown": true,
+      "moduleKnown": true,
+      "users": 1,
+      "calls": 1,
+      "success": 1,
+      "failed": 0,
+      "feedbackCount": 0,
+      "likes": 0,
+      "dislikes": 0,
+      "likeRate": null,
+      "dislikeRate": null,
+      "sourceRow": 202
+    },
+    {
+      "date": "2026-11-27",
+      "skillId": "xlsx",
+      "name": "xlsx",
+      "module": "未标注",
+      "creatorId": "unattributed",
+      "creator": "未标注",
+      "nameKnown": false,
+      "creatorKnown": false,
+      "moduleKnown": false,
+      "users": 1,
+      "calls": 1,
+      "success": 1,
+      "failed": 0,
+      "feedbackCount": 0,
+      "likes": 0,
+      "dislikes": 0,
+      "likeRate": null,
+      "dislikeRate": null,
+      "sourceRow": 203
     }
   ]
 }

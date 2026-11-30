@@ -84,7 +84,13 @@ export function createDailyReportApi(dataset, { excludeSkillCreators = false } =
   const maxDate = overviewRows.at(-1)?.date || USAGE_DAILY_END_DATE
   const sourceDates = sourceDetailRows.map(row => row.date).sort()
   const detailStart = sourceDates[0] || null
-  const detailEnd = sourceDates.at(-1) || null
+  let detailEnd = sourceDates.at(-1) || null
+  // Beyond the last detail row, only a reported total of zero calls can reconcile.
+  while (detailEnd && validDate(detailEnd)) {
+    const followingDate = shiftDate(detailEnd, 1)
+    if (!reconciledDates.has(followingDate)) break
+    detailEnd = followingDate
+  }
 
   /** @param {DailyRange} options */
   function windowFor(options) {
