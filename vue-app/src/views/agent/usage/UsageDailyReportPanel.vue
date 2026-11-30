@@ -73,12 +73,17 @@ watch(() => [props.allowGlobal, props.currentCreatorId], () => { reset(); detail
     </template>
     <details v-if="allowGlobal" class="daily-surface daily-definitions" data-flow-role="notice"><summary>日报来源、口径与数据范围</summary>
       <p>来源：{{ USAGE_DAILY_SOURCE.filename }} · 核心概览 {{ USAGE_DAILY_SOURCE.overviewRange.startDate }} 至 {{ USAGE_DAILY_SOURCE.overviewRange.endDate }}，Skill 明细 {{ USAGE_DAILY_SOURCE.detailRange.startDate }} 至 {{ USAGE_DAILY_SOURCE.detailRange.endDate }} · 当前为已导入快照</p>
-      <p v-if="USAGE_DAILY_SOURCE.detailHistory">Skill 明细：{{ USAGE_DAILY_SOURCE.reportDetailRange.startDate }} 至 {{ USAGE_DAILY_SOURCE.reportDetailRange.endDate }} 来自最新日报，{{ USAGE_DAILY_SOURCE.detailHistory.startDate }} 至 {{ USAGE_DAILY_SOURCE.detailHistory.endDate }} 沿用 {{ USAGE_DAILY_SOURCE.detailHistory.filename }}。</p>
+      <p v-if="USAGE_DAILY_SOURCE.reportDetailRange">
+        Skill 明细：{{ USAGE_DAILY_SOURCE.reportDetailRange.startDate }} 至 {{ USAGE_DAILY_SOURCE.reportDetailRange.endDate }} 来自最新日报。
+        <template v-for="history in USAGE_DAILY_SOURCE.detailHistory" :key="history.startDate">
+          {{ history.startDate }}{{ history.endDate === history.startDate ? '' : ` 至 ${history.endDate}` }} 沿用 {{ history.filename }}。
+        </template>
+      </p>
       <p>当前为邮件日报快照，尚未接入邮件自动同步。核心概览含 {{ USAGE_DAILY_SOURCE.counts.overviewRows }} 天数据，Skill 明细含 {{ USAGE_DAILY_SOURCE.counts.detailRows }} 条日统计，涉及 {{ USAGE_DAILY_SOURCE.counts.skills }} 个 Skill，完整资产清单未提供。页面仅统计剔除指定创建人后的 Skill 数据，缺失名称用 ID 展示，缺失菜单仍保留。</p>
       <p>DAU / WAU / MAU与授权用户取截止日原表值，跨日人数不能直接相加；按创建人剔除后的线上开启Skill总量、新增和创建总量无法从附件恢复，保持缺失。创建人跨Skill去重人数无法恢复。运行成功不等于业务已解决，好评率仅代表已收到的赞踩。</p>
       <p>任务按traceId去重，任务成功按日报定义为最终结果正确且任务内Skill调用成功；Skill执行成功率按执行成功次数/总执行次数。首字等待按每日均值和Query数加权估算，原均值已四舍五入；无问答时留空，不能当0秒。</p>
       <p>Skill调用统计从剔除后的日期×Skill明细重算，原始日报保留用于溯源；未能与原始调用量对账的日期保留缺失。日报不含逐次调用日志、用户清单、输入输出或运行耗时。</p>
-      <p>执行成功率排行以当前范围内已提供的有效调用次数（含 0）计算中位数。优先选取调用次数严格超过中位数的 Skill，不足 10 项时从其余有调用且可计算成功率的 Skill 中补足。按成功率从低到高排列，同率按调用次数从少到多排列。</p>
+      <p>执行成功率排行纳入所选范围内调用次数大于 0 且执行成功率有效的 Skill。按执行成功率从低到高排列，同率按调用次数从少到多排列，取前 10 项。</p>
     </details>
     <UsageDailyDetails v-if="detailTarget && canOpenDetail(detailTarget.dimension, detailTarget.id)" :key="`${detailTarget.dimension}-${detailTarget.id}`" :dimension="detailTarget.dimension" :target-id="detailTarget.id" :start-date="startDate" :end-date="endDate" :module="view === 'overview' || view === 'rankings' ? 'all' : module" :search="view === 'overview' || view === 'rankings' ? '' : search" :creator-scope-id="allowGlobal ? undefined : currentCreatorId || '__unauthorized__'" @close="detailTarget = null" />
   </div>

@@ -42,6 +42,19 @@ test('agreement product query combines raw business values and explicit dates', 
   assert.equal(result.items[0].productCode, 'CTO-M90QG5-032')
 })
 
+test('agreement product customer types and published status combine with keyword and tab filters', async () => {
+  const { queryAgreementProducts } = await import(serviceUrl)
+
+  const filters = { customerType: 'SI', productStatus: '已发布', name: ' mtm-m630-470 ' }
+  assert.deepEqual(queryAgreementProducts({ filters }).items.map(row => row.projectNo), ['LP20260918'])
+  assert.equal(queryAgreementProducts({ tab: 'ordered', filters }).total, 0)
+  assert.equal(queryAgreementProducts({ filters: { ...filters, customerType: '渠道' } }).total, 0)
+  assert.deepEqual(queryAgreementProducts({ filters: { productStatus: '已发布' } }).items.map(row => row.projectNo), ['LP20261001', 'LP20260918'])
+  assert.equal(queryAgreementProducts({ filters: { customerType: '直销' } }).total, 5)
+  assert.equal(queryAgreementProducts({ filters: { customerType: '渠道' } }).total, 4)
+  assert.equal(queryAgreementProducts({ filters: { customerType: '全部', productStatus: '全部' } }).total, 10)
+})
+
 test('agreement product query rejects either reversed range and paginates', async () => {
   const { queryAgreementProducts } = await import(serviceUrl)
 
@@ -53,12 +66,14 @@ test('agreement product query rejects either reversed range and paginates', asyn
   assert.deepEqual(page.items.map(row => row.projectNo), ['LP20260918', 'LP20260806', 'LP20260722'])
 })
 
-test('agreement product page follows 1109 filter and local-action contracts', async () => {
+test('agreement product page follows 1124 filter and local-action contracts', async () => {
   const view = await readFile(viewUrl, 'utf8')
 
   assert.equal((view.match(/<ContentPageHeader\b/g) || []).length, 1)
   assert.ok((view.match(/<FilterField\s+layout="placeholder"/g) || []).length >= 5)
-  assert.match(view, /<option value="全部">产品状态 - 全部<\/option>/)
+  assert.match(view, /<FilterSelect[^>]+label="产品状态">\s*<option value="全部">全部<\/option>/)
+  assert.match(view, /<option value="已发布">已发布<\/option>/)
+  assert.match(view, /<FilterSelect[^>]+label="客户类型">\s*<option value="全部">全部<\/option>/)
   assert.match(view, />发布时间开始<\/span>/)
   assert.match(view, />发布时间结束<\/span>/)
   assert.match(view, />过期开始日期<\/span>/)
@@ -72,7 +87,8 @@ test('agreement product page follows 1109 filter and local-action contracts', as
   assert.match(view, /id="agreement-products-expires-date-error"/)
   assert.match(view, /:aria-describedby="publishedDateError/)
   assert.match(view, /:aria-describedby="expiresDateError/)
-  assert.match(view, /代客下单能力待接入业务系统/)
+  assert.match(view, /router\.push\('\/sales\/agreement-members'\)/)
+  assert.match(view, /<div class="sales-demo-notice" role="note">[^<]*不会创建真实订单/)
   assert.match(view, /<FeedbackState/)
   assert.match(view, /<DataTable/)
   assert.match(view, /<Pagination/)
