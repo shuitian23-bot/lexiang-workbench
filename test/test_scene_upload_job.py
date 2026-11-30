@@ -13,6 +13,14 @@ SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "scene-upload-job.py"
 
 
 class SceneUploadJobTests(unittest.TestCase):
+    def test_missing_external_client_uses_bundled_client(self):
+        spec = importlib.util.spec_from_file_location("scene_upload_job", SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        with mock.patch.dict(os.environ, {"PYTHON_PIPELINE_DIR": str(SCRIPT.parent / "missing")}, clear=True):
+            self.assertEqual(module.resolve_pipeline_dir(), SCRIPT.parent)
+            self.assertTrue((module.resolve_pipeline_dir() / "scene_remote_client.py").is_file())
+
     def test_local_client_path_uses_workspace_sibling_without_server_override(self):
         spec = importlib.util.spec_from_file_location("scene_upload_job", SCRIPT)
         module = importlib.util.module_from_spec(spec)

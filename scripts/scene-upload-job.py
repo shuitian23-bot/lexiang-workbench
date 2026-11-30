@@ -10,8 +10,11 @@ from pathlib import Path
 
 def resolve_pipeline_dir():
     configured = os.environ.get("PYTHON_PIPELINE_DIR")
-    if configured:
+    if configured and (Path(configured) / "scene_remote_client.py").is_file():
         return Path(configured)
+    bundled = Path(__file__).resolve().parent
+    if (bundled / "scene_remote_client.py").is_file():
+        return bundled
     local = Path(__file__).resolve().parents[2] / "lexiang-pipeline-dev"
     return local if (local / "scene_remote_client.py").is_file() else Path("/home/zhouyue118/lexiang-pipeline")
 
