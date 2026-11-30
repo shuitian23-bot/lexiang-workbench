@@ -457,6 +457,7 @@ export const useAIStore = defineStore('ai', () => {
 
   // ===== 新建会话（对应 newAiConversation）=====
   function newConversation(skipPersist = false) {
+    selectedQueryEvidence.value = ''
     _expireCurrentAuthorizationTasks()
     if (!skipPersist) _persistConversation()
     if (loading.value) stopCurrentResponse()
@@ -517,7 +518,7 @@ export const useAIStore = defineStore('ai', () => {
       : text
     const apiMessage = files.length
       ? `${contextSummary}\n\n${pageDataContext}\n\n${attachmentContent}\n\n${text || '请分析这些文件'}`
-      : `${contextSummary}\n\n${pageDataContext}\n\n${text}`
+      : `${contextSummary}\n\n${pageDataContext}\n\n${pageId === 'pipeline.annotate' ? `【用户问题】\n${text}` : text}`
 
     return {
       pageId: pageId || '',
@@ -761,6 +762,7 @@ export const useAIStore = defineStore('ai', () => {
   }
 
   function restoreConversation(id: string) {
+    selectedQueryEvidence.value = ''
     const item = loadConversations().find(c => c.id === id)
     if (!item) return
     _expireCurrentAuthorizationTasks()
@@ -799,6 +801,40 @@ export const useAIStore = defineStore('ai', () => {
     })
     _persistConversation()
     return message
+  }
+
+  const selectedQueryEvidence = ref('')
+  const queryAnalysisContext = ref<{ from: string; to: string; days: number } | null>(null)
+
+  function setQueryAnalysisContext(context: { from: string; to: string; days: number } | null) {
+    if (queryAnalysisContext.value && context && (queryAnalysisContext.value.from !== context.from || queryAnalysisContext.value.to !== context.to)) {
+      selectedQueryEvidence.value = ''
+    }
+    queryAnalysisContext.value = context
+  }
+
+  function clearQueryEvidence() { selectedQueryEvidence.value = '' }
+
+  function showQueryEvidence(detail: { title: string; dateRange: string; mode: string; rows: Array<{ query: string; count: number }>; coverage?: string; exact?: boolean }) {
+    const rows = detail.rows.slice(0, 10).map(row => ({
+      query: String(row.query || '').replace(/\s+/g, ' ').slice(0, 300),
+      count: Number.isFinite(Number(row.count)) ? Number(row.count) : 0
+    }))
+    const evidence = [
+      `分类：${detail.title}`,
+      `日期：${detail.dateRange}`,
+      `口径：${detail.mode}`,
+      detail.coverage || '',
+      detail.exact ? 'Query 频次按所选日期和场景的已索引明细精确统计。' : '代表 Query 来自每日高频候选；跨日期排名仅在候选范围内。',
+      ...rows.map((row, index) => `${index + 1}. ${row.query}（${row.count.toLocaleString('zh-CN')} 次）`)
+    ].filter(Boolean).join('\n')
+    selectedQueryEvidence.value = evidence
+    toggleOpen(true)
+    _recordMessage('user', `查看 ${detail.title} 的代表 Query（${detail.dateRange}，${detail.mode}）`)
+    const isLocalPreview = import.meta.env.DEV && new URLSearchParams(window.location.search).has('localQueryPreview')
+    _recordMessage('assistant', rows.length
+      ? `**${detail.title} · ${detail.exact ? '场景 Query' : '代表 Query'}**\n\n日期：${detail.dateRange}；口径：${detail.mode}${detail.coverage ? `；${detail.coverage}` : ''}\n\n${rows.map((row, index) => `${index + 1}. ${row.query}（${row.count.toLocaleString('zh-CN')} 次）`).join('\n')}\n\n${detail.exact ? '频次按所选日期和场景的已索引明细统计。' : '代表 Query 来自每日高频候选，跨日期排名仅在候选范围内。'}\n\n${isLocalPreview ? '本地预览已展示真实 Query；AI 追问需要连接工作台会话服务。' : '可以继续问我这些 Query 的共性或分类原因。'}`
+      : `**${detail.title} · 代表 Query**\n\n日期：${detail.dateRange}；口径：${detail.mode}。${detail.coverage ? `${detail.coverage}。` : ''}当前没有同口径的 Query 明细。`)
   }
 
   function _newMessageId(role: MessageRole) {
@@ -1146,6 +1182,12 @@ export const useAIStore = defineStore('ai', () => {
 
   function _tryLocalCommand(payload: ComposerPayload, context: AiRuntimeContext = {}) {
     const text = payload.text || payload.userMsg || ''
+    if (payload.pageId === 'pipeline.annotate' && selectedQueryEvidence.value && import.meta.env.DEV
+      && new URLSearchParams(window.location.search).has('localQueryPreview')) {
+      _recordMessage('user', payload.userMsg)
+      _recordMessage('assistant', '本地预览已展示当前图表的真实代表 Query。继续追问需要连接工作台 AI 会话服务；这里不会生成示例结论。')
+      return true
+    }
     if (/批量授权.*(?:演示|示例)|(?:演示|示例).*批量授权/.test(text)) {
       _recordMessage('user', payload.userMsg)
       _recordMessage('assistant', '授权后将继续执行本次 Skill，完成查询、汇总和结果导出。', {
@@ -1346,6 +1388,7 @@ export const useAIStore = defineStore('ai', () => {
   }
 
   function _tryQueryableSkillAuthorization(payload: ComposerPayload, context: AiRuntimeContext = {}) {
+    if (payload.pageId === 'pipeline.annotate') return false
     const text = String(payload.text || payload.userMsg || '').trim()
     const scenario = _matchQueryableSkillScenario(payload.pageId, text)
     if (!scenario) return false
@@ -1647,6 +1690,12 @@ export const useAIStore = defineStore('ai', () => {
   }
 
   function _buildPageDataContext(pageId: string) {
+    if (pageId === 'pipeline.annotate') {
+      const range = queryAnalysisContext.value
+      return [range ? `【当前 Query 分析筛选】\n开始：${range.from}；结束：${range.to}；有数据日期：${range.days} 天。` : '',
+        selectedQueryEvidence.value ? `【当前图表 Query 证据】\n${selectedQueryEvidence.value}\n只根据以上证据解释，不能推断未展示记录的数量或原因。` : '']
+        .filter(Boolean).join('\n\n')
+    }
     if (pageId !== 'dashboard.overview') return ''
     return [
       '【当前页面可见数据】',
@@ -2128,7 +2177,7 @@ ${reply || _reportIntentReply(payload)}
     panelWidth, autoCollapsedSidebar,
     inputText, attachedFile, attachedFiles, activeShortcut, shortcuts, inputPlaceholder,
     toggleOpen, restoreState, maxPanelWidth, setPanelWidth,
-    newConversation, send, stopCurrentResponse, quickSend, sendShortcut, runTaskAction, applyScenarioPackage,
+    newConversation, send, stopCurrentResponse, quickSend, showQueryEvidence, clearQueryEvidence, setQueryAnalysisContext, sendShortcut, runTaskAction, applyScenarioPackage,
     setShortcut, shortcutQuery, attachFile, clearFile,
     seedDemoReportCards, openReportArtifact,
     loadConversations, saveConversations, restoreConversation, deleteConversation
