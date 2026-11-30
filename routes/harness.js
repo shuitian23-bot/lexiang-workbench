@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const db = require('../db/schema');
 const registry = require('../core/skill-registry');
+const { filterChatSkills, statsToolForPage, exportToolForPage, isAllowedChatTool } = require('../core/dashboard-chat-policy');
 const { buildContextMessages } = require('../core/compressor');
 const { callArkChat, callArkChatStream, getArkRuntimeInfo, hasArkConfig, missingKeyMessage } = require('../core/ark_client');
 const { v4: uuidv4 } = require('uuid');
@@ -388,13 +389,21 @@ function extractWorkbenchUserQuestion(message) {
   return (match ? match[1] : text).trim();
 }
 
-function shouldRouteThroughTools(message) {
+function shouldRouteThroughTools(message, currentPage = '') {
   const text = extractWorkbenchUserQuestion(message);
   if (!text) return false;
+  if (currentPage === 'pipeline.annotate' && /(Query|查询|场景|BU|产品线|大类|来源|终端|用户数|对话数|交互|趋势|占比|多少|为什么|差异|变化)/i.test(text)) {
+    return !String(message || '').includes('【当前图表 Query 证据】') || /(多少|统计|查询|查一下|数据|明细|趋势|占比)/.test(text);
+  }
+  if (currentPage === 'pipeline.quality' && /(质量|点踩|满意|Badcase|首.?token|性能|对话轮数|人均交互|异常|OSAT|NPS|为什么|趋势|变化)/i.test(text)) return true;
   if (/(介绍|说明|能力边界|基础操作|操作流程|怎么用|是什么|有哪些能力|工作台说明|权限说明|创建流程|评估验证|提交审核)/.test(text)) {
     return false;
   }
-  return /(查询|查一下|查数据|统计|明细|库存|商品|价格|订单|售后|知识库|文档|导出|下载|生成报表|生成报告|配置|修改|创建|新增|发布|审批|上架|下架|改价|执行|调用|应用|测试)/.test(text);
+  return /(查询|查一下|查数据|统计|明细|库存|商品|价格|订单|售后|知识库|文档|导出|下载|上传|标注|任务|监控|生成报表|生成报告|配置|修改|创建|新增|发布|审批|上架|下架|改价|执行|调用|应用|测试)/.test(text);
+}
+
+function getChatSkills(permissions, currentPage) {
+  return filterChatSkills(registry.getToolsForRole(permissions), currentPage);
 }
 
 // 构建工作台系统 prompt
@@ -403,7 +412,18 @@ function buildWorkbenchSystemPrompt(skills, currentPage) {
     `- ${s.name}: ${s.description} (参数: ${JSON.stringify(Object.keys(s.input_schema?.properties || {}))})`
   ).join('\n');
 
+  const statsTool = statsToolForPage(currentPage);
+  const exportTool = exportToolForPage(currentPage);
+  const exportInstruction = exportTool
+    ? `- 当前页面看板导出调用 ${exportTool}；标注任务结果按 task_id 调用 pipeline_task_read 的 download\n- 工具返回 files 数组时，把 url 写成可点击文件链接`
+    : '- 当前页面尚无真实导出接口；明确说明不可用，不能调用其他页面的导出工具';
   return `你是乐享 AI 工作台助手。你在一个管理后台中运行，帮助运营人员执行操作和查询数据。
+
+如果用户消息含【当前图表 Query 证据】，该段是当前页面提供的只读结果。可以直接解释其中列出的 Query 和频次；必须说明它仅覆盖所列日期、模式和候选 Query。不要调用通用 query_stats 来回答 Query 分析看板的问题，也不要推断未展示记录的数量或分类原因。
+
+在 Query 分析页面，用户要求“从全部 Query 找包含某关键词的内容／频次 Top10”时，调用 query_analysis 的 keyword_queries，传 keyword；有日期范围就传 from、to，未给日期则查索引覆盖的全部日期。回答时写明 indexed_from、indexed_to 和实际查询日期；若返回 unavailable，说明完整明细尚未接入，不要拿热门 Query TOP10 代替。
+
+在质量分析页面，只能调用 quality_analysis 读取真实统计；若返回 unavailable，说明接口尚未接入。不得从前端示例或其他看板推算质量数据。上传标注须先有受控的文件 ID；不能把用户文字当作服务器文件路径调用批处理 Skill。
 
 当前用户所在页面: ${currentPage}
 
@@ -411,8 +431,8 @@ function buildWorkbenchSystemPrompt(skills, currentPage) {
 ${skillList}
 
 内置操作（不需要 Skill）：
-- 查询运营指标 → 调用 query_stats
-- 生成报告/分析 → 直接用你的知识回答
+- 查询当前页面指标 → 调用 ${statsTool}
+- 生成报告/分析 → 基于工具结果或当前图表证据总结，缺少数据时说明不可用
 
 ## 回复格式规范
 
@@ -429,10 +449,7 @@ ${skillList}
 ## 导出操作规范
 
 当用户说"导出"、"下载"、"export"时：
-- 必须调用 data_export 工具生成文件
-- 工具会返回文件下载链接（files数组中每个元素有url字段）
-- 你必须在回复中用 [文件名](URL) 格式给出可点击的下载链接
-- 不要只在聊天中列出数据摘要，用户要的是可下载的文件
+${exportInstruction}
 
 ## 核心原则（违反即失败！）
 
@@ -444,8 +461,8 @@ ${skillList}
 | 查商品/查库存/查价格 | product_query | 不能从对话历史里"回忆"商品数据 |
 | 改价/上架/下架/改库存 | product_manage | 不能说"已操作"但没调工具 |
 | 搜知识/查文档 | knowledge_search | 不能编造文档链接 |
-| 导出/下载 | data_export | 不能只打印数据 |
-| 查统计/查运营数据 | query_stats | 不能编数字 |
+| 导出/下载 | ${exportTool || '接口未接入时说明不可用'} | 不能只打印数据或编造链接 |
+| 查统计/查运营数据 | ${statsTool} | 不能编数字 |
 
 ### 绝对禁止：
 1. **禁止编造数据** — 你没有通过工具查询就没有数据，不能根据上下文旧信息或训练知识编造
@@ -458,7 +475,7 @@ ${skillList}
 
 1. 每个建议必须是你**确实能执行**的操作，即上面的 Skill 列表里有对应工具，或者是导航操作（"打开xxx页面"）
 2. **禁止承诺你做不到的事**：
-   - ❌ "导出 CSV/Excel" — 除非有 data_export 工具且已验证可用
+   - ❌ "导出 CSV/Excel" — 除非当前页面有对应导出工具且已验证可用
    - ❌ "生成图表/折线图/柱状图" — 你不会画图
    - ❌ "跳转到 xxx 页" — 必须是菜单里真实存在的页面
    - ❌ "为 xxx 创建营销任务" — 除非有 marketing_create 工具
@@ -512,9 +529,9 @@ router.post('/chat', requireAdmin, async (req, res) => {
     send({ type: 'start', convId, runtime: getArkRuntimeInfo() });
 
     const permissions = getUserPermissions(adminId);
-    const skills = registry.getToolsForRole(permissions);
+    const skills = getChatSkills(permissions, currentPage);
     const llmTools = [
-      { type: 'function', function: { name: 'query_stats', description: '查询运营统计数据', parameters: { type: 'object', properties: { type: { type: 'string', default: 'overview' } } } } },
+      ...(statsToolForPage(currentPage) === 'query_stats' ? [{ type: 'function', function: { name: 'query_stats', description: '查询运营统计数据', parameters: { type: 'object', properties: { type: { type: 'string', default: 'overview' } } } } }] : []),
       ...skills.map(s => ({ type: 'function', function: { name: s.name, description: s.description || s.name, parameters: s.input_schema || { type: 'object', properties: {} } } }))
     ];
     const systemPrompt = buildWorkbenchSystemPrompt(skills, currentPage);
@@ -525,7 +542,7 @@ router.post('/chat', requireAdmin, async (req, res) => {
       const contextMsgs = historyMessages.filter(m => m.role === 'user' || m.role === 'assistant');
 
       const baseMessages = [{ role: 'system', content: systemPrompt }, ...contextMsgs, { role: 'user', content: message }];
-      const useTools = shouldRouteThroughTools(message);
+      const useTools = shouldRouteThroughTools(message, currentPage);
       let finalMessages = baseMessages;
       let llmResponse = null;
 
@@ -545,6 +562,7 @@ router.post('/chat', requireAdmin, async (req, res) => {
           console.log(`[Harness Chat Stream] Tool call: ${fnName}`);
           let result;
           try {
+            if (!isAllowedChatTool(fnName, skills, currentPage)) throw new Error('当前页面无权调用该工具');
             if (fnName === 'query_stats') result = await queryStats(args.type || 'overview');
             else result = await registry.invoke(fnName, args, { permissions, admin: req.session.admin });
           } catch (err) { result = { error: err.message }; }
@@ -611,17 +629,17 @@ router.post('/chat', requireAdmin, async (req, res) => {
   }
 
   const permissions = getUserPermissions(adminId);
-  const skills = registry.getToolsForRole(permissions);
+  const skills = getChatSkills(permissions, currentPage);
 
   const llmTools = [
-    {
+    ...(statsToolForPage(currentPage) === 'query_stats' ? [{
       type: 'function',
       function: {
         name: 'query_stats',
         description: '查询运营统计数据，包括对话数、知识库、好评率等',
         parameters: { type: 'object', properties: { type: { type: 'string', description: '查询类型: overview/knowledge/trend', default: 'overview' } } }
       }
-    },
+    }] : []),
     ...skills.map(s => ({
       type: 'function',
       function: {
@@ -644,7 +662,7 @@ router.post('/chat', requireAdmin, async (req, res) => {
     const contextMsgs = historyMessages.filter(m => m.role === 'user' || m.role === 'assistant');
 
     const baseMessages = [{ role: 'system', content: systemPrompt }, ...contextMsgs, { role: 'user', content: message }];
-    const useTools = shouldRouteThroughTools(message);
+    const useTools = shouldRouteThroughTools(message, currentPage);
 
     // 说明/介绍类问题不需要工具判定，直接单次调用，减少火山引擎超时概率。
     if (!useTools) {
@@ -677,6 +695,7 @@ router.post('/chat', requireAdmin, async (req, res) => {
 
       let result;
       try {
+        if (!isAllowedChatTool(fnName, skills, currentPage)) throw new Error('当前页面无权调用该工具');
         if (fnName === 'query_stats') {
           result = await queryStats(args.type || 'overview');
         } else {
