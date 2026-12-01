@@ -8,13 +8,19 @@ const { execFile } = require('child_process');
 
 const db = require('../db/schema');
 const registry = require('../core/skill-registry');
+const { summarizeSceneRecords } = require('../core/pipeline-scene-summary');
+const { buildDashboardWorkbook } = require('../core/pipeline-dashboard-export');
 
 const PYTHON_BIN = process.env.PYTHON_BIN || 'python3';
 const SKILLS_DIR = process.env.PYTHON_SKILLS_DIR || '/home/zhouyue118';
-const DATA_DIR = path.join(__dirname, '..', 'data', 'pipeline');
+const DATA_DIR = process.env.LEAI_PIPELINE_DATA_DIR
+  ? path.resolve(process.env.LEAI_PIPELINE_DATA_DIR)
+  : path.join(__dirname, '..', 'data', 'pipeline');
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 const RESULT_DIR = path.join(DATA_DIR, 'results');
 const TASKS_FILE = path.join(DATA_DIR, 'tasks.json');
+const AUDIT_FILE = path.join(DATA_DIR, 'audit.jsonl');
+const JOBS_FILE = process.env.LEAI_PIPELINE_JOBS_FILE || path.join(DATA_DIR, 'job-runs.json');
 const STATS_FILE = path.join(DATA_DIR, 'stats_history.json');
 const MAX_RESULTS = 10; // 标注结果最多保留10份
 
@@ -68,14 +74,65 @@ const multiUpload = multer({
 
 // In-memory task store (backed by tasks.json)
 const tasks = new Map();
+const taskControllers = new Map();
+
+function _actor(req) {
+  const id = req.session?.admin?.id;
+  if (!id) return null;
+  const user = db.prepare('SELECT id, username, role FROM admin_users WHERE id = ?').get(id);
+  return user || null;
+}
+
+function _requireActor(req, res, next) {
+  const actor = _actor(req);
+  if (!actor) return res.status(401).json({ error: '请先登录工作台' });
+  req.pipelineActor = actor;
+  next();
+}
+
+function _ownsTask(actor, task) {
+  return Number(task.owner_id) === actor.id || (!task.owner_id && task.user_id === actor.username);
+}
+
+function _audit(actor, action, targetId, outcome) {
+  const event = { at: new Date().toISOString(), actor_id: actor?.id ?? null, actor: actor?.username || 'anonymous', action, target_id: targetId, outcome };
+  fs.appendFileSync(AUDIT_FILE, JSON.stringify(event) + '\n');
+}
+
+function _getOwnedTask(req, res) {
+  const task = tasks.get(req.params.taskId);
+  if (!task || (!_ownsTask(req.pipelineActor, task) && req.pipelineActor.role !== 'admin')) {
+    _audit(req.pipelineActor, 'access_denied', req.params.taskId, 'denied');
+    res.status(404).json({ error: '任务不存在' });
+    return null;
+  }
+  return task;
+}
+
+function _publicTask(task) {
+  return {
+    task_id: task.task_id, parent_task_id: task.parent_task_id,
+    filename: task.filename, user_id: task.user_id,
+    status: task.status, progress: task.progress,
+    created_at: task.created_at, finished_at: task.finished_at,
+    download_available: Boolean(task.result?.output && fs.existsSync(task.result.output)),
+    result: task.result ? { ...task.result, output: undefined, report: undefined, fix_log: undefined } : null,
+  };
+}
 
 function _loadTasks() {
   try {
     if (fs.existsSync(TASKS_FILE)) {
       const data = JSON.parse(fs.readFileSync(TASKS_FILE, 'utf-8'));
       for (const t of data) {
+        if (t.status === 'running') {
+          t.status = 'interrupted';
+          t.progress = '服务重启中断，请重新上传或重试';
+          t.finished_at = new Date().toISOString();
+        }
         tasks.set(t.task_id, t);
       }
+      _saveTasks();
     }
   } catch {}
 }
@@ -83,10 +140,12 @@ function _loadTasks() {
 function _saveTasks() {
   try {
     const arr = Array.from(tasks.values()).map(t => ({
-      task_id: t.task_id, filename: t.filename, user_id: t.user_id,
+      task_id: t.task_id, parent_task_id: t.parent_task_id,
+      filename: t.filename, user_id: t.user_id, owner_id: t.owner_id,
       status: t.status, progress: t.progress, created_at: t.created_at,
+      finished_at: t.finished_at, _filePath: t._filePath,
       result: t.result ? {
-        total: t.result.total, unclear_count: t.result.unclear_count,
+        total: t.result.total, taxonomy: t.result.taxonomy, unclear_count: t.result.unclear_count,
         output: t.result.output, report: t.result.report,
         issues: t.result.issues, warnings: t.result.warnings,
         fix_log: t.result.fix_log, llm_fixed_count: t.result.llm_fixed_count,
@@ -95,7 +154,9 @@ function _saveTasks() {
         active_count: t.result.active_count, passive_count: t.result.passive_count,
       } : null,
     }));
-    fs.writeFileSync(TASKS_FILE, JSON.stringify(arr, null, 2));
+    const nextFile = TASKS_FILE + '.tmp';
+    fs.writeFileSync(nextFile, JSON.stringify(arr, null, 2));
+    fs.renameSync(nextFile, TASKS_FILE);
   } catch {}
 }
 
@@ -135,11 +196,50 @@ router.get('/classify/rules/status', (req, res) => {
   res.json({ files: result });
 });
 
-router.post('/classify', upload.single('file'), async (req, res) => {
+async function _runClassifyTask(task, admin) {
+  const controller = new AbortController();
+  taskControllers.set(task.task_id, controller);
+  try {
+    const result = await registry.invoke('lexiang.scene_classify', {
+      file_path: task._filePath,
+      output_dir: RESULT_DIR,
+    }, { permissions: ['*'], admin, signal: controller.signal });
+    if (task.status !== 'running') return;
+    task.status = 'done';
+    task.progress = '完成';
+    task.result = {
+      total: result.total, taxonomy: result.taxonomy,
+      unclear_count: result.unclear_count || 0,
+      output: result.output, report: result.report,
+      issues: result.issues, warnings: result.warnings,
+      fix_log: result.fix_log, llm_fixed_count: result.llm_fixed_count || 0,
+      distribution: result.distribution, total_users: result.total_users,
+      total_sessions: result.total_sessions,
+      active_count: result.active_count, passive_count: result.passive_count,
+    };
+    _audit({ id: task.owner_id, username: task.user_id }, 'upload_complete', task.task_id, 'success');
+  } catch (error) {
+    if (task.status !== 'running') return;
+    task.status = 'error';
+    task.progress = error.message;
+    _audit({ id: task.owner_id, username: task.user_id }, 'upload_complete', task.task_id, 'failed');
+  } finally {
+    taskControllers.delete(task.task_id);
+    if (task.status !== 'cancelled') {
+      task.finished_at = new Date().toISOString();
+      try { fs.unlinkSync(task._filePath); } catch {}
+      task._filePath = null;
+    }
+    _cleanupOldResults();
+    _saveTasks();
+  }
+}
+
+router.post('/classify', _requireActor, upload.single('file'), async (req, res) => {
   if (!req.file) return res.status(400).json({ error: '未提供文件' });
 
   const suffix = path.extname(req.file.originalname).toLowerCase();
-  if (!['.csv', '.xlsx', '.xls', '.jsonl'].includes(suffix)) {
+  if (!['.csv', '.xlsx', '.xls'].includes(suffix)) {
     fs.unlinkSync(req.file.path);
     return res.status(400).json({ error: `不支持的格式: ${suffix}` });
   }
@@ -149,66 +249,31 @@ router.post('/classify', upload.single('file'), async (req, res) => {
   fs.renameSync(req.file.path, filePath);
 
   const taskId = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-  const userId = req.session?.admin?.username || 'anonymous';
+  const actor = req.pipelineActor;
 
-  tasks.set(taskId, {
+  const task = {
     task_id: taskId,
     filename: req.file.originalname,
-    user_id: userId,
+    user_id: actor.username,
+    owner_id: actor.id,
     status: 'running',
     progress: '标注中...',
     created_at: new Date().toISOString(),
     result: null,
     _filePath: filePath,
-  });
-
-  // 调 skill 统一入口（含 LLM 兜底）
-  (async () => {
-    const task = tasks.get(taskId);
-    try {
-      const result = await registry.invoke('lexiang.classify', {
-        file_path: filePath,
-      }, { permissions: ['*'], admin: req.session?.admin });
-
-      if (!task) return;
-      task.status = 'done';
-      task.progress = '完成';
-      task.result = {
-        total: result.total,
-        unclear_count: result.unclear_count || 0,
-        output: result.output,
-        report: result.report,
-        issues: result.issues,
-        warnings: result.warnings,
-        fix_log: result.fix_log,
-        llm_fixed_count: result.llm_fixed_count || 0,
-        distribution: result.distribution,
-        total_users: result.total_users,
-        total_sessions: result.total_sessions,
-        active_count: result.active_count,
-        passive_count: result.passive_count,
-      };
-    } catch (e) {
-      if (!task) return;
-      task.status = 'error';
-      task.progress = e.message;
-    }
-    // Cleanup upload file after annotation
-    try { fs.unlinkSync(filePath); } catch {}
-    // Rotate old results
-    _cleanupOldResults();
-    _saveTasks();
-  })();
+  };
+  tasks.set(taskId, task);
+  _saveTasks();
+  _audit(actor, 'upload', taskId, 'started');
+  void _runClassifyTask(task, req.session.admin);
 
   res.json({ task_id: taskId, filename: req.file.originalname, status: 'running' });
 });
 
-router.get('/classify/tasks', (req, res) => {
-  const userId = req.query.user_id;
+router.get('/classify/tasks', _requireActor, (req, res) => {
   let list = Array.from(tasks.values());
-  if (userId && userId !== 'anonymous') {
-    list = list.filter(t => t.user_id === userId);
-  }
+  if (req.query.scope === 'all' && req.pipelineActor.role !== 'admin') return res.status(403).json({ error: '无权查看全部任务' });
+  if (req.query.scope !== 'all') list = list.filter(t => _ownsTask(req.pipelineActor, t));
   list.sort((a, b) => b.created_at.localeCompare(a.created_at));
   const summary = list.map(t => ({
     task_id: t.task_id,
@@ -216,87 +281,84 @@ router.get('/classify/tasks', (req, res) => {
     user_id: t.user_id,
     status: t.status,
     created_at: t.created_at,
+    finished_at: t.finished_at,
+    progress: t.progress,
     total: t.result?.total,
     unclear_count: t.result?.unclear_count,
-    output: t.result?.output,
+    download_available: Boolean(t.result?.output && fs.existsSync(t.result.output)),
   }));
   res.json({ tasks: summary, count: summary.length });
 });
 
-router.get('/classify/:taskId', (req, res) => {
-  const task = tasks.get(req.params.taskId);
-  if (!task) return res.status(404).json({ error: '任务不存在' });
-  res.json(task);
+router.get('/classify/:taskId', _requireActor, (req, res) => {
+  const task = _getOwnedTask(req, res);
+  if (task) res.json(_publicTask(task));
 });
 
-router.post('/classify/:taskId/cancel', (req, res) => {
-  const task = tasks.get(req.params.taskId);
-  if (!task) return res.status(404).json({ error: '任务不存在' });
+router.post('/classify/:taskId/cancel', _requireActor, (req, res) => {
+  const task = _getOwnedTask(req, res);
+  if (!task) return;
   if (task.status !== 'running') return res.status(400).json({ error: '任务不在运行中' });
   task.status = 'cancelled';
   task.progress = '用户取消';
+  task.finished_at = new Date().toISOString();
+  taskControllers.get(task.task_id)?.abort();
   _saveTasks();
+  _audit(req.pipelineActor, 'cancel', task.task_id, 'success');
   res.json({ task_id: req.params.taskId, status: 'cancelled' });
 });
 
-router.post('/classify/:taskId/restart', (req, res) => {
-  const task = tasks.get(req.params.taskId);
-  if (!task) return res.status(404).json({ error: '任务不存在' });
-  if (task.status !== 'cancelled') return res.status(400).json({ error: '只能重启已取消的任务' });
+router.post('/classify/:taskId/restart', _requireActor, (req, res) => {
+  const task = _getOwnedTask(req, res);
+  if (!task) return;
+  if (!['cancelled', 'error', 'interrupted'].includes(task.status)) return res.status(400).json({ error: '只能重试已取消、失败或中断的任务' });
 
   const filePath = task._filePath;
   if (!filePath || !fs.existsSync(filePath)) {
     return res.status(400).json({ error: '原文件已不可用，请重新上传' });
   }
 
-  task.status = 'running';
-  task.progress = '重新标注中...';
-
-  // 调 skill 统一入口（含 LLM 兜底）
-  (async () => {
-    try {
-      const result = await registry.invoke('lexiang.classify', {
-        file_path: filePath,
-      }, { permissions: ['*'], admin: req.session?.admin });
-
-      if (!tasks.has(req.params.taskId)) return;
-      task.status = 'done';
-      task.progress = '完成';
-      task.result = {
-        total: result.total,
-        unclear_count: result.unclear_count || 0,
-        output: result.output,
-        report: result.report,
-        issues: result.issues,
-        warnings: result.warnings,
-        fix_log: result.fix_log,
-        llm_fixed_count: result.llm_fixed_count || 0,
-        distribution: result.distribution,
-        total_users: result.total_users,
-        total_sessions: result.total_sessions,
-        active_count: result.active_count,
-        passive_count: result.passive_count,
-      };
-    } catch (e) {
-      if (!tasks.has(req.params.taskId)) return;
-      task.status = 'error';
-      task.progress = e.message;
-    }
-    _cleanupOldResults();
-    _saveTasks();
-  })();
-
-  res.json({ task_id: req.params.taskId, status: 'running' });
+  const nextId = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  const retry = {
+    task_id: nextId, parent_task_id: task.task_id,
+    filename: task.filename, user_id: task.user_id, owner_id: task.owner_id,
+    status: 'running', progress: '重新标注中...',
+    created_at: new Date().toISOString(), result: null, _filePath: filePath,
+  };
+  tasks.set(nextId, retry);
+  _saveTasks();
+  _audit(req.pipelineActor, 'retry', nextId, 'started');
+  void _runClassifyTask(retry, req.session.admin);
+  res.json({ task_id: nextId, parent_task_id: task.task_id, status: 'running' });
 });
 
-router.get('/classify/:taskId/download', (req, res) => {
-  const task = tasks.get(req.params.taskId);
-  if (!task) return res.status(404).json({ error: '任务不存在' });
+router.get('/classify/:taskId/download', _requireActor, (req, res) => {
+  const task = _getOwnedTask(req, res);
+  if (!task) return;
   const output = task.result?.output;
   if (!output || !fs.existsSync(output)) {
     return res.status(404).json({ error: '标注结果文件不存在' });
   }
+  _audit(req.pipelineActor, 'download', task.task_id, 'started');
   res.download(output);
+});
+
+router.get('/audit', _requireActor, (req, res) => {
+  if (req.pipelineActor.role !== 'admin') return res.status(403).json({ error: '仅管理员可查看操作日志' });
+  const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 50));
+  let events = [];
+  try { events = fs.readFileSync(AUDIT_FILE, 'utf8').trim().split('\n').filter(Boolean).map(line => JSON.parse(line)); } catch {}
+  res.json({ events: events.slice(-limit).reverse() });
+});
+
+router.get('/jobs', _requireActor, (_req, res) => {
+  try {
+    const source = JSON.parse(fs.readFileSync(JOBS_FILE, 'utf8'));
+    const runs = Array.isArray(source.runs) ? source.runs.slice(-100).reverse() : [];
+    res.json({ connected: true, source: 'job-runs', updated_at: source.updated_at || null, runs });
+  } catch {
+    res.json({ connected: false, source: 'job-runs', message: '定时任务运行记录尚未接入', runs: [] });
+  }
 });
 
 // ===== Stats =====
@@ -336,6 +398,28 @@ router.get('/stats/history', (req, res) => {
     res.json(data);
   } catch {
     res.json({ version: 1, records: [] });
+  }
+});
+
+router.get('/stats/scene-queries', async (req, res) => {
+  try {
+    const { querySceneDetails } = require('../skills/query_analysis');
+    const result = await querySceneDetails({ from: req.query.from, to: req.query.to,
+      scene: req.query.scene, mode: req.query.mode, limit: req.query.limit, offset: req.query.offset,
+      baseline_from: req.query.baseline_from, baseline_to: req.query.baseline_to });
+    res.json(result);
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
+});
+
+router.get('/stats/query-search', async (req, res) => {
+  try {
+    const { searchKeywordQueries } = require('../skills/query_analysis');
+    res.json(await searchKeywordQueries({ keyword: req.query.keyword, from: req.query.from,
+      to: req.query.to, mode: req.query.mode }));
+  } catch (error) {
+    res.status(400).json({ error: error.message });
   }
 });
 
@@ -382,7 +466,13 @@ router.get('/stats/summary', (req, res) => {
     }
 
     const totalQueries = filtered.reduce((s, r) => s + (r.total || 0), 0);
-    const totalUsers = filtered.reduce((s, r) => s + (r.total_users || 0), 0);
+    const rolling = data.rolling_identity_counts;
+    const positions = filtered.map(r => rolling?.dates?.indexOf(r.date) ?? -1);
+    const covered = positions.every(index => index >= 0) && Math.max(...positions) - Math.min(...positions) + 1 === filtered.length;
+    const totalUsers = filtered.length === 1 ? filtered[0].total_users ?? null
+      : covered ? rolling.users[Math.min(...positions)][Math.max(...positions)] : null;
+    const totalSessions = filtered.length === 1 ? filtered[0].total_sessions ?? null
+      : covered ? rolling.sessions[Math.min(...positions)][Math.max(...positions)] : null;
 
     // Merge tag distributions
     const mergedTag = {};
@@ -398,8 +488,10 @@ router.get('/stats/summary', (req, res) => {
 
     res.json({
       from: fromDate, to: toDate, days: filtered.length,
-      total_queries: totalQueries, total_users: totalUsers,
+      total_queries: totalQueries, total_users: totalUsers, total_sessions: totalSessions,
+      distinct_status: totalUsers == null || totalSessions == null ? 'missing_detail' : 'exact',
       tag_dist: mergedTag, tag_dist_active: mergedTagActive,
+      scene_stats: summarizeSceneRecords(filtered),
     });
   } catch (e) {
     res.status(500).json({ error: e.message });
@@ -412,6 +504,21 @@ router.get('/download', async (req, res) => {
   const from = req.query.from;
   const to = req.query.to;
   const type = req.query.type || 'detail';
+
+  if (type === 'dashboard') {
+    try {
+      const history = JSON.parse(fs.readFileSync(_statsFilePath(), 'utf8'));
+      const workbook = buildDashboardWorkbook(history.records, { from, to });
+      res.set({
+        'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'Content-Disposition': 'attachment; filename="query-dashboard.xlsx"',
+        'Cache-Control': 'no-store',
+      });
+      return res.send(workbook);
+    } catch (error) {
+      return res.status(/当前日期范围|开始日期/.test(error.message) ? 400 : 503).json({ error: error.message });
+    }
+  }
 
   // detail: 下载最近的标注结果 CSV
   if (type === 'detail') {
@@ -566,35 +673,108 @@ let _pipelineState = {
   started_at: null,
   log: [],
 };
+let _monitorWatcher = null;
+const _monitorTimers = new Map();
+const _monitorSeen = new Map();
+let _monitorQueue = Promise.resolve();
+
+function _monitorLog(message) {
+  _pipelineState.log.push(`${new Date().toLocaleString('zh-CN')} ${message}`);
+  _pipelineState.log = _pipelineState.log.slice(-100);
+}
+
+function _queueMonitoredFile(dir, name) {
+  if (!name || !/\.(csv|xlsx|xls)$/i.test(name) || name.startsWith('~$')) return;
+  const file = path.join(dir, name);
+  clearTimeout(_monitorTimers.get(file));
+  _monitorTimers.set(file, setTimeout(() => {
+    _monitorTimers.delete(file);
+    _monitorQueue = _monitorQueue.then(async () => {
+      if (!_monitorWatcher) return;
+      let before;
+      try { before = fs.statSync(file); } catch { return; }
+      if (!before.isFile()) return;
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      let after;
+      try { after = fs.statSync(file); } catch { return; }
+      if (before.size !== after.size || before.mtimeMs !== after.mtimeMs) return _queueMonitoredFile(dir, name);
+      const fingerprint = `${after.size}:${after.mtimeMs}`;
+      if (_monitorSeen.get(file) === fingerprint) { _pipelineState.skipped++; return; }
+      _pipelineState.current_file = name;
+      _monitorLog(`开始标注：${name}`);
+      try {
+        const result = await registry.invoke('lexiang.scene_classify', { file_path: file, output_dir: RESULT_DIR }, { permissions: ['*'] });
+        _monitorSeen.set(file, fingerprint);
+        _pipelineState.processed++;
+        _monitorLog(`完成：${name}，${result.total} 条，结果 ${path.basename(result.output)}`);
+      } catch (error) {
+        _pipelineState.failed++;
+        _monitorLog(`失败：${name}，${error.message}`);
+      } finally { _pipelineState.current_file = null; }
+    }).catch(error => _monitorLog(`监控错误：${error.message}`));
+  }, 1500));
+}
 
 router.get('/pipeline/status', (req, res) => {
   res.json(_pipelineState);
 });
 
 router.post('/pipeline/monitor/start', (req, res) => {
-  const watchDir = req.query.watch_dir || '';
-  _pipelineState = { running: true, mode: 'monitor', processed: 0, failed: 0, skipped: 0, current_file: null, watch_dir: watchDir || null, started_at: new Date().toISOString(), log: ['监控已启动'] };
-  res.json({ status: 'started', mode: 'monitor' });
+  const requestedDir = String(req.query.watch_dir || process.env.PIPELINE_WATCH_DIR || '').trim();
+  if (!requestedDir) return res.status(400).json({ error: '请填写监控目录' });
+  const watchDir = path.resolve(requestedDir);
+  if (_monitorWatcher) return res.status(409).json({ error: '监控已在运行' });
+  if (_pipelineState.running) return res.status(409).json({ error: '已有流水线任务运行中' });
+  if (!fs.existsSync(watchDir) || !fs.statSync(watchDir).isDirectory()) return res.status(400).json({ error: `监控目录不存在：${watchDir}` });
+  try {
+    _monitorWatcher = fs.watch(watchDir, (_, filename) => _queueMonitoredFile(watchDir, filename?.toString()));
+    _monitorWatcher.on('error', error => {
+      _monitorLog(`监听中断：${error.message}`);
+      _monitorWatcher?.close(); _monitorWatcher = null;
+      _pipelineState.running = false; _pipelineState.mode = 'idle';
+    });
+    _pipelineState = { running: true, mode: 'monitor', processed: 0, failed: 0, skipped: 0, current_file: null, watch_dir: watchDir, started_at: new Date().toISOString(), log: [] };
+    _monitorLog(`监控已启动：${watchDir}`);
+    res.json({ status: 'started', mode: 'monitor', watch_dir: watchDir });
+  } catch (error) { res.status(500).json({ error: `无法监控目录：${error.message}` }); }
 });
 
 router.post('/pipeline/monitor/stop', (req, res) => {
+  if (!_monitorWatcher) return res.status(409).json({ error: '监控未运行' });
+  _monitorWatcher.close(); _monitorWatcher = null;
+  for (const timer of _monitorTimers.values()) clearTimeout(timer);
+  _monitorTimers.clear();
   _pipelineState.running = false;
   _pipelineState.mode = 'idle';
-  _pipelineState.log.push('监控已停止');
+  _monitorLog('监控已停止');
   res.json({ status: 'stopped' });
 });
 
 router.post('/pipeline/batch', async (req, res) => {
-  const watchDir = req.query.watch_dir || '';
+  const requestedDir = String(req.query.watch_dir || process.env.PIPELINE_WATCH_DIR || '').trim();
+  if (!requestedDir) return res.status(400).json({ error: '请填写处理目录' });
+  const watchDir = path.resolve(requestedDir);
+  if (_pipelineState.running) return res.status(409).json({ error: '已有流水线任务运行中' });
+  if (!fs.existsSync(watchDir) || !fs.statSync(watchDir).isDirectory()) return res.status(400).json({ error: `目录不存在：${watchDir}` });
   const skipExisting = req.query.skip_existing !== 'false';
 
   _pipelineState = { running: true, mode: 'batch', processed: 0, failed: 0, skipped: 0, current_file: '扫描中...', watch_dir: watchDir || null, started_at: new Date().toISOString(), log: ['批量处理已启动'] };
 
   try {
-    const result = await registry.invoke('lexiang.pipeline', {
-      mode: 'scan',
-      watch_dir: watchDir || undefined,
-    }, { permissions: ['*'] });
+    for (const name of fs.readdirSync(watchDir).filter(name => /\.(csv|xlsx|xls)$/i.test(name) && !name.startsWith('~$'))) {
+      const file = path.join(watchDir, name);
+      const stat = fs.statSync(file);
+      const fingerprint = `${stat.size}:${stat.mtimeMs}`;
+      if (skipExisting && _monitorSeen.get(file) === fingerprint) { _pipelineState.skipped++; continue; }
+      _pipelineState.current_file = name;
+      try {
+        await registry.invoke('lexiang.scene_classify', { file_path: file, output_dir: RESULT_DIR }, { permissions: ['*'] });
+        _monitorSeen.set(file, fingerprint);
+        _pipelineState.processed++;
+        _monitorLog(`完成：${name}`);
+      } catch (error) { _pipelineState.failed++; _monitorLog(`失败：${name}，${error.message}`); }
+    }
+    const result = { processed: _pipelineState.processed, failed: _pipelineState.failed, skipped: _pipelineState.skipped };
     _pipelineState.running = false;
     _pipelineState.mode = 'idle';
     _pipelineState.processed = result.processed || 0;
@@ -610,28 +790,7 @@ router.post('/pipeline/batch', async (req, res) => {
 });
 
 router.post('/pipeline/start', async (req, res) => {
-  const watchDir = req.query.watch_dir || '';
-  const scanExisting = req.query.scan_existing !== 'false';
-
-  _pipelineState = { running: true, mode: 'pipeline', processed: 0, failed: 0, skipped: 0, current_file: '启动中...', watch_dir: watchDir || null, started_at: new Date().toISOString(), log: ['流水线已启动'] };
-
-  try {
-    const result = await registry.invoke('lexiang.pipeline', {
-      mode: scanExisting ? 'scan' : 'once',
-      watch_dir: watchDir || undefined,
-    }, { permissions: ['*'] });
-    _pipelineState.running = false;
-    _pipelineState.mode = 'idle';
-    _pipelineState.processed = result.processed || 0;
-    _pipelineState.failed = result.failed || 0;
-    _pipelineState.log.push(`流水线完成: ${result.processed || 0} 处理, ${result.failed || 0} 失败`);
-    res.json(result);
-  } catch (e) {
-    _pipelineState.running = false;
-    _pipelineState.mode = 'idle';
-    _pipelineState.log.push('流水线失败: ' + e.message);
-    res.status(500).json({ error: e.message });
-  }
+  res.status(400).json({ error: '请使用“批量处理”标注现有文件，或使用“启动监控”处理新增文件' });
 });
 
 // Legacy endpoints (kept for backward compatibility)
