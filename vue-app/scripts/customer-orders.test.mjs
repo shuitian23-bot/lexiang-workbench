@@ -7,42 +7,59 @@ import { computed, reactive, ref } from 'vue'
 
 const serviceUrl = new URL('../src/services/customerOrders.js', import.meta.url)
 const viewUrl = new URL('../src/views/order/CustomerOrdersView.vue', import.meta.url)
+const detailUrl = new URL('../src/views/order/CustomerOrderDetailView.vue', import.meta.url)
+const routerUrl = new URL('../src/router/index.ts', import.meta.url)
 
 async function mountOrders(query = {}) {
   const source = await readFile(viewUrl, 'utf8')
   const setup = stripTypeScriptTypes(source.match(/<script setup lang="ts">([\s\S]*?)<\/script>/)[1].replace(/^import .*\n/gm, ''))
   const service = await import(serviceUrl)
-  const downloads = [], messages = [], watchers = []
+  const downloads = [], messages = [], watchers = [], opened = []
+  const popup = { opener: {} }
+  let blockPopup = false
   const route = { meta: { pageId: 'sales.customerOrders' }, query }
   const context = vm.createContext({
     ...service, computed, reactive, ref,
-    useRoute: () => route, useRouter: () => ({ replace() {} }),
-    useAppStore: () => ({ ensureStaticTab() {} }), onMounted() {}, useDialogFocusManager() {},
+    useRoute: () => route, useRouter: () => ({
+      replace() {},
+      resolve: ({ name, params }) => {
+        assert.equal(name, 'sales.customerOrderDetail')
+        return { href: `/admin-vue/poc/workbench/sales/customer-orders/${params.poNo}/detail` }
+      }
+    }),
+    window: {
+      open(url, target, features) {
+        opened.push({ url, target, features })
+        return blockPopup ? null : popup
+      }
+    },
+    useAppStore: () => ({ ensureStaticTab() {} }), onMounted() {},
     watch: (sources, callback) => watchers.push(callback),
     downloadTextFile: file => downloads.push(file), showWorkbenchToast: message => messages.push(message)
   })
   vm.runInContext(setup, context, { filename: 'CustomerOrdersView.vue setup' })
-  const state = vm.runInContext('({ draftFilters, appliedFilters, result, activeTab, currentPage, selectedOrder, detailGroups, openDetails, applyFilters, resetFilters, exportOrders, downloadContract })', context)
-  return { ...state, route, downloads, messages, changeQuery(value, pageId = 'sales.customerOrders') {
+  const state = vm.runInContext('({ draftFilters, appliedFilters, result, activeTab, currentPage, openDetails, applyFilters, resetFilters, exportOrders, downloadContract })', context)
+  return { ...state, route, downloads, messages, opened, popup, blockPopups() { blockPopup = true }, changeQuery(value, pageId = 'sales.customerOrders') {
     route.query.tab = value; route.meta.pageId = pageId
     for (const callback of watchers) callback([pageId, value])
   } }
 }
 
-test('customer order tabs expose the six HTML views and filter real rows', async () => {
+test('customer order tabs expose the five views and restrict results to agreement products', async () => {
   const { CUSTOMER_ORDER_TABS, normalizeCustomerOrderTab, queryCustomerOrders } = await import(serviceUrl)
 
   assert.deepEqual(CUSTOMER_ORDER_TABS.map(tab => tab.key), [
-    'customer', 'latest', 'pending', 'unpaid', 'abnormal', 'failed'
+    'customer', 'latest', 'unpaid', 'abnormal', 'failed'
   ])
-  assert.equal(queryCustomerOrders({ tab: 'customer' }).total, 6)
-  assert.equal(queryCustomerOrders({ tab: 'pending' }).total, 4)
+  assert.equal(queryCustomerOrders({ tab: 'customer' }).total, 5)
+  assert.equal(queryCustomerOrders({ tab: 'pending' }).total, 5)
+  assert.equal(queryCustomerOrders({ filters: { orderType: '普通产品' } }).total, 5)
   assert.deepEqual(queryCustomerOrders({ tab: 'unpaid' }).items.map(row => row.no), [
-    'B2026102606485001X', 'B2026102405103001X'
+    'B2026102606485001X'
   ])
   assert.deepEqual(queryCustomerOrders({ tab: 'abnormal' }).items.map(row => row.orderStatus), ['订单异常'])
   assert.deepEqual(queryCustomerOrders({ tab: 'failed' }).items.map(row => row.orderStatus), ['下单失败'])
-  assert.equal(normalizeCustomerOrderTab('pending'), 'pending')
+  assert.equal(normalizeCustomerOrderTab('pending'), 'customer')
   assert.equal(normalizeCustomerOrderTab(['unpaid']), 'unpaid')
   assert.equal(normalizeCustomerOrderTab(undefined), 'customer')
   assert.equal(normalizeCustomerOrderTab(null), 'customer')
@@ -82,9 +99,9 @@ test('customer order query rejects reversed dates and paginates valid results', 
   })
 
   const page = queryCustomerOrders({ page: 2, pageSize: 2 })
-  assert.equal(page.total, 6)
+  assert.equal(page.total, 5)
   assert.equal(page.page, 2)
-  assert.deepEqual(page.items.map(row => row.no), ['B2026102506184001X', 'B2026102405103001X'])
+  assert.deepEqual(page.items.map(row => row.no), ['B2026102506184001X', 'B2026102304932001X'])
 })
 
 test('customer order verification dates compose with customer type and require a recorded verification', async () => {
@@ -97,7 +114,7 @@ test('customer order verification dates compose with customer type and require a
 })
 
 test('only downloadable contracts produce a local preview and details use the selected order', async () => {
-  const { CUSTOMER_ORDERS, canDownloadCustomerOrderContract } = await import(serviceUrl)
+  const { CUSTOMER_ORDERS, canDownloadCustomerOrderContract, findAgreementCustomerOrder } = await import(serviceUrl)
   const page = await mountOrders()
   assert.deepEqual(CUSTOMER_ORDERS.filter(order => canDownloadCustomerOrderContract(order.contractStatus)).map(order => order.no), [
     'B2026102606488001X', 'B2026102506184001X', 'B2026102304932001X'
@@ -107,10 +124,15 @@ test('only downloadable contracts produce a local preview and details use the se
   page.downloadContract(CUSTOMER_ORDERS[2])
   assert.equal(page.downloads[0].fileName, 'HT2026102506184-合同预览.txt')
   page.openDetails(CUSTOMER_ORDERS[5])
-  const detail = JSON.stringify(page.detailGroups.value)
-  assert.match(detail, /西川理工大学/)
-  assert.match(detail, /产品库存校验未通过/)
-  assert.doesNotMatch(detail, /华北银行/)
+  assert.match(page.opened[0].url, /B2026102203821001X\/detail$/)
+  assert.equal(page.opened[0].target, '_blank')
+  assert.equal(page.popup.opener, null)
+  assert.equal(findAgreementCustomerOrder('B2026102203821001X').failureReason, '订单创建失败：产品库存校验未通过')
+  assert.equal(findAgreementCustomerOrder('B2026102405103001X'), undefined)
+  assert.equal(findAgreementCustomerOrder('missing'), undefined)
+  page.blockPopups()
+  page.openDetails(CUSTOMER_ORDERS[2])
+  assert.match(page.messages.at(-1), /拦截订单详情弹窗/)
 })
 
 test('the failed-order CSV includes handling columns and only its matching rows', async () => {
@@ -128,19 +150,27 @@ test('customer order page uses 1124 filters and accessible local interactions', 
   assert.equal((view.match(/<ContentPageHeader\b/g) || []).length, 1)
   assert.match(view, /<FilterField\s+layout="placeholder"\s+label="编号查询"/)
   assert.match(view, /<FilterSelect[^>]+label="核销状态">\s*<option value="全部">全部<\/option>/)
-  assert.match(view, /<FilterSelect[^>]+label="订单类型">[\s\S]*?<option value="协议产品">协议产品<\/option>/)
+  assert.match(view, /<FilterSelect[^>]+label="订单类型" disabled>[\s\S]*?<option value="协议产品">协议产品<\/option>/)
   assert.match(view, /class="filter-date-placeholder"[^>]*>下单开始日期<\/span>/)
   assert.match(view, /class="filter-date-placeholder"[^>]*>下单结束日期<\/span>/)
   assert.match(view, /currentPage\.value = 1/)
   assert.match(view, /router\.replace\(\{ query:/)
   assert.match(view, /watch\(\[\(\) => route\.meta\.pageId, \(\) => route\.query\.tab\]/)
-  assert.match(view, /if \(pageId !== PAGE_ID\) \{\s*closeDetails\(\)\s*return/)
+  assert.match(view, /if \(pageId !== PAGE_ID\) return/)
   assert.match(view, /normalizeCustomerOrderTab\(value\)/)
   assert.match(view, /downloadTextFile/)
   assert.match(view, /已生成本地支付提醒/)
-  assert.match(view, /class="customer-order-dialog"/)
-  assert.match(view, /aria-labelledby="customer-order-dialog-title"/)
-  assert.match(view, /useDialogFocusManager/)
+  assert.match(view, /<FilterSelect[^>]+label="客户类型"/)
+  const detail = await readFile(detailUrl, 'utf8')
+  const router = await readFile(routerUrl, 'utf8')
+  assert.match(detail, /contractStatus === '签署中' \? '等待签署合同'/)
+  assert.match(detail, /money\.format\(order\.unitPrice\)/)
+  assert.doesNotMatch(detail, /:global/)
+  const start = router.indexOf("path: '/sales/customer-orders/:poNo/detail'")
+  assert.notEqual(start, -1)
+  const detailRoute = router.slice(start, router.indexOf('},', start))
+  assert.match(detailRoute, /component: CustomerOrderDetail/)
+  assert.doesNotMatch(detailRoute, /public: true/)
   assert.match(view, /<FeedbackState/)
 })
 
@@ -171,17 +201,24 @@ test('customer order cached page normalizes actual query changes and ignores oth
   assert.equal(page.activeTab.value, 'customer')
   assert.equal(page.currentPage.value, 1)
   page.changeQuery('pending')
-  assert.equal(page.activeTab.value, 'pending')
+  assert.equal(page.activeTab.value, 'customer')
   page.changeQuery('failed', 'sales.agreementProducts')
-  assert.equal(page.activeTab.value, 'pending')
+  assert.equal(page.activeTab.value, 'customer')
   page.changeQuery('not-a-tab')
   assert.equal(page.activeTab.value, 'customer')
 })
 
-test('leaving cached customer orders closes its dialog before another page receives keyboard input', async () => {
-  const page = await mountOrders()
-  page.openDetails(page.result.value.items[0])
-  assert.equal(page.selectedOrder.value.no, 'B2026102606488001X')
-  page.changeQuery('not-ordered', 'sales.agreementProducts')
-  assert.equal(page.selectedOrder.value, null)
+test('switching categories loads each date default and reset restores it', async () => {
+  const page = await mountOrders({ tab: 'latest' })
+  assert.equal(page.draftFilters.orderStart, '2026-08-07')
+  page.draftFilters.orderStart = '2026-10-26'
+  page.applyFilters()
+  page.resetFilters()
+  assert.equal(page.appliedFilters.value.orderStart, '2026-08-07')
+  page.changeQuery('unpaid')
+  assert.equal(page.appliedFilters.value.orderStart, '')
+  page.changeQuery('failed')
+  assert.equal(page.appliedFilters.value.orderStart, '2026-08-07')
+  page.changeQuery('pending')
+  assert.equal(page.appliedFilters.value.orderStart, '2026-07-31')
 })

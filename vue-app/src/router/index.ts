@@ -13,6 +13,7 @@ const AppLayout = () => import('@/components/AppLayout.vue')
 // 页面组件（懒加载，首屏不打包进去）
 const PortalHome      = () => import('@/views/PortalHomeView.vue')
 const CustomerOrders = () => import('@/views/order/CustomerOrdersView.vue')
+const CustomerOrderDetail = () => import('@/views/order/CustomerOrderDetailView.vue')
 const AgreementProductRelations = () => import('@/views/order/AgreementProductRelationsView.vue')
 const AgreementProducts = () => import('@/views/order/AgreementProductsView.vue')
 const AgreementMembers = () => import('@/views/order/AgreementMembersView.vue')
@@ -88,6 +89,12 @@ const routes: RouteRecordRaw[] = [
     path: '/mail-approval/review',
     component: () => import('@/views/MailApprovalReviewView.vue'),
     meta: { public: true }
+  },
+  {
+    path: '/sales/customer-orders/:poNo/detail',
+    name: 'sales.customerOrderDetail',
+    component: CustomerOrderDetail,
+    meta: { group: 'sales' }
   },
   {
     path: '/',

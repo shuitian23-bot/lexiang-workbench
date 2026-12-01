@@ -157,6 +157,15 @@ const pocReleaseLedger = ref({ records: {} })
 
 const basePocLogRecords = [
   {
+    time: '2026-12-01',
+    releaseKey: 'workbench-sales-1127-20261201',
+    title: '销售工作台订单和协议产品更新',
+    changePoint: '调整客户订单五个页签和协议产品筛选，订单详情在独立窗口查看。更新协议产品关系维护与查询页的筛选及列表呈现。',
+    detail: '订单页固定查询协议产品，详情展示对应订单状态与商品。代客下单进入协议会员管理演示，订单、查询、提醒及关系绑定均使用演示数据。',
+    deployTargets: [],
+    status: '各环境发布情况见发布记录'
+  },
+  {
     time: '2026-11-30',
     releaseKey: 'workbench-sales-procurement-poc-20261130',
     title: '销售工作台协议采购优化',

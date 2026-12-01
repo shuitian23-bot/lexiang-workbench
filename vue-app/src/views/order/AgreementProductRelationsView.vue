@@ -81,8 +81,6 @@ onMounted(() => appStore.ensureStaticTab(PAGE_ID))
   <section class="agreement-relations-page">
     <ContentPageHeader title="协议产品关系维护" description="维护协议产品的主品、服务商品与捆绑比例。" />
 
-    <div class="sales-demo-notice" role="note">当前为离线演示数据。确认绑定只更新本页状态，不会写入业务系统。</div>
-
     <div class="agreement-relations-workspace">
       <form data-filter-layout class="agreement-relations-filter standard-filter-controls standard-filter-surface" aria-label="协议产品关系查询" @submit.prevent="applyQuery">
         <FilterField layout="placeholder" label="协议或产品查询" data-filter-condition>
@@ -110,7 +108,7 @@ onMounted(() => appStore.ensureStaticTab(PAGE_ID))
             <tbody>
               <tr v-for="product in group.products" :key="product.id">
                 <td>{{ product.id }}</td>
-                <td><strong>{{ product.name }}</strong><small>{{ product.role }}</small></td>
+                <td><span class="agreement-product-name">{{ product.name }}</span></td>
                 <td>{{ product.quantity }}</td>
                 <td>{{ product.materialGroup }}</td>
                 <td>
@@ -146,7 +144,6 @@ onMounted(() => appStore.ensureStaticTab(PAGE_ID))
 <style scoped>
 .agreement-relations-page { display: grid; gap: var(--space-4, 16px); min-width: 0; overflow-x: clip; }
 .agreement-relations-workspace { display: grid; gap: var(--space-3, 12px); min-width: 0; }
-.sales-demo-notice { padding: var(--space-3, 12px) var(--space-4, 16px); border: 1px solid var(--color-primary-border); border-radius: var(--radius-md); background: var(--color-primary-subtle); color: var(--color-text-secondary); }
 .agreement-relations-filter { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-3, 12px); align-items: start; }
 .sales-filter-actions { display: flex; gap: var(--space-2, 8px); }
 .sales-filter-actions .btn { min-height: var(--control-height-md, 36px); }
@@ -160,9 +157,7 @@ onMounted(() => appStore.ensureStaticTab(PAGE_ID))
 .agreement-table td { padding: var(--space-2, 8px) var(--space-3, 12px); border-bottom: 1px solid var(--color-border-subtle); text-align: left; vertical-align: top; }
 .agreement-table th { height: 40px; background: var(--color-surface-subtle); color: var(--color-text-secondary); font-size: var(--text-xs, 12px); white-space: nowrap; }
 .agreement-table tr:last-child td { border-bottom: 0; }
-.agreement-table td strong,
-.agreement-table td small { display: block; }
-.agreement-table td small { margin-top: var(--space-1, 4px); color: var(--color-text-tertiary); }
+.agreement-product-name { display: block; font-weight: 400; }
 .agreement-table input,
 .agreement-table select { box-sizing: border-box; width: 100%; min-width: 140px; height: var(--control-height-md, 36px); padding: 0 var(--space-3, 12px); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-text); font: inherit; }
 .agreement-table input:focus,

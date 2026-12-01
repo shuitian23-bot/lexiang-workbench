@@ -67,6 +67,8 @@ test('relationship page keeps query labels hidden only in the filter and names e
   assert.match(view, /relation === 'none'/)
   assert.match(view, /validateAgreementGroup/)
   assert.match(view, /绑定关系已在本地预览中确认/)
+  assert.doesNotMatch(view, /sales-demo-notice|\{\{ product\.role \}\}/)
+  assert.match(view, /<span class="agreement-product-name">\{\{ product\.name \}\}<\/span>/)
   assert.match(view, /role="alert"/)
   assert.match(view, /<FeedbackState/)
 })

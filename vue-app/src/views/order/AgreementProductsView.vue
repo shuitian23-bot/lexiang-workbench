@@ -11,6 +11,7 @@ import ListSurface from '@/components/content/ListSurface.vue'
 import Pagination from '@/components/content/Pagination.vue'
 import StatusTag from '@/components/content/StatusTag.vue'
 import { AGREEMENT_PRODUCT_TABS, normalizeAgreementProductTab, queryAgreementProducts } from '@/services/agreementProducts'
+import { showWorkbenchToast } from '@/services/toast'
 import { useAppStore } from '@/stores/app'
 
 type ProductTab = (typeof AGREEMENT_PRODUCT_TABS)[number]['key']
@@ -37,7 +38,7 @@ const activeTab = ref<ProductTab>(normalizeAgreementProductTab(route.query.tab) 
 const defaultFilters: ProductFilters = {
   projectNo: '',
   name: '',
-  productStatus: '全部',
+  productStatus: '全部状态',
   customerType: '全部',
   publishedStart: '',
   publishedEnd: '',
@@ -96,6 +97,7 @@ function changeTab(key: string) {
 }
 
 function proxyOrder() {
+  showWorkbenchToast('代客下单为本地演示，不会创建真实订单。')
   router.push('/sales/agreement-members')
 }
 
@@ -121,36 +123,26 @@ onMounted(() => appStore.ensureStaticTab(PAGE_ID))
 <template>
   <section class="agreement-products-page">
     <ContentPageHeader title="协议产品查询" description="按生命周期、客户与有效期查询可销售的协议产品。">
-      <template #actions><button class="btn btn-primary" type="button" @click="proxyOrder">代客下单</button></template>
+      <template #actions><button class="btn btn-primary" type="button" title="本地演示，不会创建真实订单" @click="proxyOrder">代客下单</button></template>
     </ContentPageHeader>
-
-    <div class="sales-demo-notice" role="note">当前为本地演示。点击“代客下单”进入协议会员管理，不会创建真实订单。</div>
 
     <div class="agreement-products-workspace">
       <form data-filter-layout class="sales-filter-grid standard-filter-controls" aria-label="协议产品查询" @submit.prevent="applyFilters">
         <FilterField layout="placeholder" label="立项编号" data-filter-condition>
           <input v-model="draftFilters.projectNo" type="search" placeholder="立项编号" autocomplete="off" />
         </FilterField>
-        <FilterField layout="placeholder" label="客户类型" data-filter-condition>
-          <FilterSelect v-model="draftFilters.customerType" label="客户类型">
-            <option value="全部">全部</option>
-            <option value="直销">直销</option>
-            <option value="SI">SI</option>
-            <option value="渠道">渠道</option>
-          </FilterSelect>
-        </FilterField>
         <FilterField layout="placeholder" label="产品状态" data-filter-condition>
           <FilterSelect v-model="draftFilters.productStatus" label="产品状态">
-            <option value="全部">全部</option>
-            <option value="已发布">已发布</option>
-            <option value="缺货下架">缺货下架</option>
-            <option value="即将过期">即将过期</option>
+            <option value="全部状态">全部状态</option>
             <option value="待追加">待追加</option>
             <option value="已下单">已下单</option>
+            <option value="缺货下架">缺货下架</option>
+            <option value="即将过期">即将过期</option>
+            <option value="已发布">已发布</option>
           </FilterSelect>
         </FilterField>
         <FilterField layout="placeholder" label="名称查询" data-filter-condition data-filter-span="2" class="agreement-product-filter__name">
-          <input v-model="draftFilters.name" type="search" placeholder="客户名称 / 产品名称 / 产品编号 / 配置信息" title="支持客户、SI、渠道、产品和立项名称，以及产品编号和配置信息" autocomplete="off" />
+          <input v-model="draftFilters.name" type="search" placeholder="客户名称 / SI名称 / 渠道名称 / 产品名称 / 立项名称" title="也支持产品编号和配置信息" autocomplete="off" />
         </FilterField>
         <FilterField layout="placeholder" label="发布时间" data-filter-condition data-filter-span="2" group class="sales-filter-grid__range">
           <span v-if="draftFilters.publishedStart || draftFilters.publishedEnd" class="sales-range-caption" aria-hidden="true">发布时间</span>
@@ -170,6 +162,14 @@ onMounted(() => appStore.ensureStaticTab(PAGE_ID))
           </div>
           <p v-if="expiresDateError" id="agreement-products-expires-date-error" class="sales-filter-error" role="alert">{{ expiresDateError }}</p>
         </FilterField>
+        <FilterField layout="placeholder" label="客户类型" data-filter-condition>
+          <FilterSelect v-model="draftFilters.customerType" label="客户类型">
+            <option value="全部">全部</option>
+            <option value="直销">直销</option>
+            <option value="SI">SI</option>
+            <option value="渠道">渠道</option>
+          </FilterSelect>
+        </FilterField>
         <div data-filter-actions class="sales-filter-actions">
           <button class="btn btn-secondary" type="button" @click="resetFilters">重置</button>
           <button class="btn btn-primary" type="submit">查询</button>
@@ -183,8 +183,8 @@ onMounted(() => appStore.ensureStaticTab(PAGE_ID))
         <FeedbackState v-else-if="!result.total" :state="hasAppliedFilters ? 'filtered-empty' : 'empty'" title="没有符合条件的协议产品" description="请调整查询条件后重试。" />
         <DataTable v-else :columns="columns" :rows="result.items" row-key="projectNo" caption="协议产品列表" density="compact">
           <template #cell-validity="{ row }">{{ row.validFrom }} 至 {{ row.expiresAt }}</template>
-          <template #cell-customer="{ row }"><strong>{{ row.customer }}</strong></template>
-          <template #cell-productName="{ row }"><strong>{{ row.productName }}</strong></template>
+          <template #cell-customer="{ row }"><span class="sales-customer-name">{{ row.customer }}</span></template>
+          <template #cell-productName="{ row }"><span class="agreement-product-name">{{ row.productName }}</span></template>
           <template #cell-productStatus="{ row }"><StatusTag :tone="statusTone(row.productStatus)">{{ row.productStatus }}</StatusTag></template>
         </DataTable>
         <template #pagination><Pagination v-model:page="currentPage" :page-size="PAGE_SIZE" :total="result.total" /></template>
@@ -196,7 +196,6 @@ onMounted(() => appStore.ensureStaticTab(PAGE_ID))
 <style scoped>
 .agreement-products-page { display: grid; gap: var(--space-4, 16px); min-width: 0; overflow-x: clip; }
 .agreement-products-workspace { display: grid; gap: var(--space-3, 12px); min-width: 0; }
-.sales-demo-notice { padding: var(--space-3, 12px) var(--space-4, 16px); border: 1px solid var(--color-primary-border); border-radius: var(--radius-md); background: var(--color-primary-subtle); color: var(--color-text-secondary); }
 .sales-filter-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -220,12 +219,21 @@ onMounted(() => appStore.ensureStaticTab(PAGE_ID))
 .sales-filter-actions .btn { min-height: var(--control-height-md, 36px); }
 .sales-filter-error { grid-column: 1 / -1; margin: 0; color: var(--color-danger); font-size: var(--text-xs, 12px); }
 .sales-result-count { margin-left: var(--space-2, 8px); color: var(--color-text-tertiary); font-weight: 400; }
-.agreement-products-page :deep([data-column='customer']) strong,
-.agreement-products-page :deep([data-column='productName']) strong { display: block; }
+.sales-customer-name,
+.agreement-product-name { display: block; font-weight: 400; }
 @container (min-width: 720px) {
   .sales-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sales-filter-grid__range { grid-column: span 2; }
   .sales-filter-actions { justify-content: flex-end; }
 }
-@container (min-width: 1040px) { .sales-filter-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } .agreement-product-filter__name { grid-column: span 2; } }
+@container workbench-content (min-width: 1040px) {
+  .sales-filter-grid[data-filter-layout] {
+    --filter-layout-columns: 5;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .agreement-product-filter__name[data-filter-span] {
+    --filter-range-span: 3;
+    grid-column: span 3;
+  }
+}
 </style>
