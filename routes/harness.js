@@ -6,6 +6,14 @@ const { filterChatSkills, statsToolForPage, exportToolForPage, isAllowedChatTool
 const { buildContextMessages } = require('../core/compressor');
 const { callArkChat, callArkChatStream, getArkRuntimeInfo, hasArkConfig, missingKeyMessage } = require('../core/ark_client');
 const { v4: uuidv4 } = require('uuid');
+const { createWorkbenchResultContacts } = require('../core/workbench-result-contacts');
+
+const resultContacts = createWorkbenchResultContacts(db);
+router.use('/result-contacts', resultContacts.router);
+
+function suppliedToolResult(result) {
+  return result != null && !result.error && result.ok !== false && result.success !== false && result.status !== 'unavailable';
+}
 
 // 鉴权中间件：需要 admin 登录
 function requireAdmin(req, res, next) {
@@ -523,7 +531,11 @@ router.post('/chat', requireAdmin, async (req, res) => {
       convId = uuidv4();
       db.prepare('INSERT INTO conversations (id, session_id, title) VALUES (?, ?, ?)').run(convId, sessionId, 'AI工作台对话');
     } else {
-      const exists = db.prepare('SELECT id FROM conversations WHERE id = ?').get(convId);
+      const exists = db.prepare('SELECT session_id FROM conversations WHERE id = ?').get(convId);
+      if (exists && exists.session_id !== sessionId) {
+        send({ type: 'error', message: '未找到工作台会话。' });
+        return res.end();
+      }
       if (!exists) db.prepare('INSERT INTO conversations (id, session_id, title) VALUES (?, ?, ?)').run(convId, sessionId, 'AI工作台对话');
     }
     send({ type: 'start', convId, runtime: getArkRuntimeInfo() });
@@ -545,6 +557,7 @@ router.post('/chat', requireAdmin, async (req, res) => {
       const useTools = shouldRouteThroughTools(message, currentPage);
       let finalMessages = baseMessages;
       let llmResponse = null;
+      const executedTools = [];
 
       if (useTools) {
         // 只有明确需要读写数据/调用能力时才先做工具判定；说明类问题直接单次流式生成，避免双模型调用超时。
@@ -565,6 +578,9 @@ router.post('/chat', requireAdmin, async (req, res) => {
             if (!isAllowedChatTool(fnName, skills, currentPage)) throw new Error('当前页面无权调用该工具');
             if (fnName === 'query_stats') result = await queryStats(args.type || 'overview');
             else result = await registry.invoke(fnName, args, { permissions, admin: req.session.admin });
+            if (suppliedToolResult(result) && (fnName === 'query_stats' || skills.some(skill => skill.name === fnName))) {
+              executedTools.push(fnName);
+            }
           } catch (err) { result = { error: err.message }; }
           toolResults.push({ role: 'tool', tool_call_id: tc.id, content: typeof result === 'string' ? result : JSON.stringify(result, null, 2) });
         }
@@ -587,11 +603,11 @@ router.post('/chat', requireAdmin, async (req, res) => {
       }
       if (!fullReply) fullReply = '（空响应）';
 
-      db.prepare('INSERT INTO messages (conv_id, role, content) VALUES (?, ?, ?)').run(convId, 'assistant', fullReply);
+      const messageId = resultContacts.saveAssistantResult(convId, adminId, fullReply, executedTools);
       db.prepare('UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(convId);
 
       const toolsUsed = llmResponse?.tool_calls ? llmResponse.tool_calls.map(tc => tc.function?.name) : [];
-      send({ type: 'done', toolsUsed, convId });
+      send({ type: 'done', toolsUsed, convId, messageId });
       res.end();
     } catch (err) {
       console.error('[Harness Chat Stream] Error:', err.message);
@@ -622,7 +638,8 @@ router.post('/chat', requireAdmin, async (req, res) => {
     convId = uuidv4();
     db.prepare('INSERT INTO conversations (id, session_id, title) VALUES (?, ?, ?)').run(convId, sessionId, 'AI工作台对话');
   } else {
-    const exists = db.prepare('SELECT id FROM conversations WHERE id = ?').get(convId);
+    const exists = db.prepare('SELECT session_id FROM conversations WHERE id = ?').get(convId);
+    if (exists && exists.session_id !== sessionId) return res.status(404).json({ error: '未找到工作台会话。' });
     if (!exists) {
       db.prepare('INSERT INTO conversations (id, session_id, title) VALUES (?, ?, ?)').run(convId, sessionId, 'AI工作台对话');
     }
@@ -668,9 +685,9 @@ router.post('/chat', requireAdmin, async (req, res) => {
     if (!useTools) {
       const directResponse = await callLLM(baseMessages, null, 1024);
       const reply = directResponse.content || '我不太理解你的意思，可以再说具体一点吗？';
-      db.prepare('INSERT INTO messages (conv_id, role, content) VALUES (?, ?, ?)').run(convId, 'assistant', reply);
+      const messageId = resultContacts.saveAssistantResult(convId, adminId, reply);
       db.prepare('UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(convId);
-      return res.json({ reply, convId });
+      return res.json({ reply, convId, messageId });
     }
 
     // 第一轮：LLM 解析意图
@@ -679,13 +696,14 @@ router.post('/chat', requireAdmin, async (req, res) => {
     // 没有 tool_call → 直接文本回答
     if (!llmResponse.tool_calls || !llmResponse.tool_calls.length) {
       const reply = llmResponse.content || '我不太理解你的意思，可以再说具体一点吗？';
-      db.prepare('INSERT INTO messages (conv_id, role, content) VALUES (?, ?, ?)').run(convId, 'assistant', reply);
+      const messageId = resultContacts.saveAssistantResult(convId, adminId, reply);
       db.prepare('UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(convId);
-      return res.json({ reply, convId });
+      return res.json({ reply, convId, messageId });
     }
 
     // 有 tool_call → 执行
     const toolResults = [];
+    const executedTools = [];
     for (const tc of llmResponse.tool_calls) {
       const fnName = tc.function?.name;
       let args = {};
@@ -700,6 +718,9 @@ router.post('/chat', requireAdmin, async (req, res) => {
           result = await queryStats(args.type || 'overview');
         } else {
           result = await registry.invoke(fnName, args, { permissions, admin: req.session.admin });
+        }
+        if (suppliedToolResult(result) && (fnName === 'query_stats' || skills.some(skill => skill.name === fnName))) {
+          executedTools.push(fnName);
         }
       } catch (err) {
         result = { error: err.message };
@@ -729,10 +750,10 @@ router.post('/chat', requireAdmin, async (req, res) => {
     const toolsUsed = llmResponse.tool_calls.map(tc => tc.function?.name);
 
     // 保存 assistant 回复到 DB
-    db.prepare('INSERT INTO messages (conv_id, role, content) VALUES (?, ?, ?)').run(convId, 'assistant', reply);
+    const messageId = resultContacts.saveAssistantResult(convId, adminId, reply, executedTools);
     db.prepare('UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(convId);
 
-    res.json({ reply, toolsUsed, convId });
+    res.json({ reply, toolsUsed, convId, messageId });
   } catch (err) {
     console.error('[Harness Chat] Error:', err.message);
     res.json({ reply: `处理出错: ${err.message}`, convId });
