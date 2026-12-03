@@ -39,6 +39,7 @@
       :loading="loading"
       :activity-items="activityItems"
       :current-page-id="route.meta?.pageId || ''"
+      :conversation-id="aiStore.localConvId"
       @quick-send="quickSend"
       @open-report="openReportArtifact"
       @download-report="downloadReportArtifact"

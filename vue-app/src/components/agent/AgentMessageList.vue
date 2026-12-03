@@ -112,15 +112,14 @@
                 <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 8.3v8.2"/><path d="M3.5 8.8h3v7.4h-3a1 1 0 0 1-1-1V9.8a1 1 0 0 1 1-1Z"/><path d="M6.5 9 10 3.8c.5-.7 1.6-.4 1.6.5v3h3.2a1.6 1.6 0 0 1 1.6 1.9l-1 5.5a2 2 0 0 1-2 1.6H6.5"/></svg>
               </button>
               <button
+                v-if="isContactResult(msg)"
                 type="button"
-                class="ai-feedback-btn"
-                :class="{ active: feedbackState(feedbackKey(msg, idx)) === 'down' }"
-                title="没帮助"
-                aria-label="没帮助"
-                :aria-pressed="feedbackState(feedbackKey(msg, idx)) === 'down'"
-                @click="setFeedback(msg, idx, 'down')"
+                class="ai-feedback-btn ai-feedback-contact"
+                aria-haspopup="dialog"
+                @click="openResultContact(msg, idx, $event)"
               >
-                <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 11.7V3.5"/><path d="M16.5 11.2h-3V3.8h3a1 1 0 0 1 1 1v5.4a1 1 0 0 1-1 1Z"/><path d="M13.5 11 10 16.2c-.5.7-1.6.4-1.6-.5v-3H5.2a1.6 1.6 0 0 1-1.6-1.9l1-5.5a2 2 0 0 1 2-1.6h6.9"/></svg>
+                <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h12a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H8l-4 3v-3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z"/><path d="M6.5 7.5h7M6.5 10h4"/></svg>
+                <span>联系创建者</span>
               </button>
             </div>
             <time class="time ai-message-time" :datetime="messageTime(msg).datetime">
@@ -174,6 +173,7 @@
       <span class="ai-execution-dots" aria-hidden="true"><i></i><i></i><i></i></span>
     </div>
   </div>
+  <AgentResultContactDialog v-if="contactTarget" :target="contactTarget" @close="closeResultContact" />
 </template>
 
 <script setup>
@@ -182,7 +182,8 @@ import AgentConversationStates from '@/components/agent/AgentConversationStates.
 import AgentActivityIcon from '@/components/agent/AgentActivityIcon.vue'
 import { groupAgentReplies, collectAgentProcessItems, currentAgentExecutionState, currentAgentTaskExecutionState } from '@/utils/agentProcess'
 import AgentTaskCard from '@/components/agent/AgentTaskCard.vue'
-import { AI_REPORT_ARTIFACTS } from '@/stores/ai'
+import AgentResultContactDialog from '@/components/agent/AgentResultContactDialog.vue'
+import { AI_REPORT_ARTIFACTS, DEMO_REPORT_SKILL_NAMES } from '@/stores/ai'
 import { getPageLabel } from '@/stores/app'
 import {
   createMessageTimestampResolver,
@@ -193,7 +194,8 @@ const props = defineProps({
   messages: { type: Array, default: () => [] },
   loading: { type: Boolean, default: false },
   activityItems: { type: Array, default: () => [] },
-  currentPageId: { type: String, default: '' }
+  currentPageId: { type: String, default: '' },
+  conversationId: { type: String, default: '' }
 })
 
 const emit = defineEmits(['quick-send', 'open-report', 'download-report', 'run-action'])
@@ -248,6 +250,9 @@ watch(() => props.messages.at(-1)?.task, task => {
 const typewriterText = reactive({})
 const typewriterDone = reactive({})
 const messageFeedback = reactive({})
+const contactTarget = ref(null)
+let contactTrigger = null
+watch(() => props.conversationId, closeResultContact)
 const typewriterTimers = new Map()
 const todoExpanded = ref(true)
 const welcomeAt = ref(new Date().toISOString())
@@ -331,6 +336,36 @@ function canShowStructuredContent(msg, idx) {
 
 function shouldShowFeedback(msg, idx) {
   return msg?.role === 'assistant' && canShowStructuredContent(msg, idx)
+}
+
+function isContactResult(msg) {
+  return msg.resultContact !== null && !msg.task && !msg.authRequest && Boolean(
+    msg.resultContact || msg.artifacts?.length
+    || msg.activityItems?.some(item => item.kind === 'tool_result' && item.status === 'done')
+  )
+}
+
+function openResultContact(msg, idx, event) {
+  const reportTitles = msg.artifacts?.map(reportDisplayTitle).join('、')
+  const sourceLabel = msg.resultContact?.sourceLabel || reportTitles || 'AI 助手结果'
+  contactTrigger = event.currentTarget
+  contactTarget.value = {
+    resultKey: msg.id || `${props.conversationId}-result-${idx}`,
+    sourceLabel: sourceLabel.slice(0, 160),
+    messageId: msg.resultContact?.messageId,
+    skillNames: msg.resultContact?.skillNames ?? (msg.demoReportEntry ? DEMO_REPORT_SKILL_NAMES : []),
+    calledAt: msg.resultContact?.calledAt ?? (msg.demoReportEntry ? msg.at : undefined),
+    query: stripSeedDebugBlocks(msg.feedbackQuery || (msg.demoReportEntry
+      ? props.messages.find(message => message.demoReportQuery)?.text : undefined)),
+    response: stripSeedDebugBlocks(msg.text)
+  }
+}
+
+function closeResultContact() {
+  const trigger = contactTrigger
+  contactTarget.value = null
+  contactTrigger = null
+  if (trigger?.isConnected) nextTick(() => trigger.focus())
 }
 
 function feedbackKey(msg, idx) {
@@ -807,6 +842,20 @@ function renderMarkdownTable(lines, startIndex) {
   background: transparent;
   color: var(--color-text-tertiary);
   cursor: pointer;
+}
+
+.ai-feedback-contact {
+  width: auto;
+  gap: 4px;
+  padding: 0 8px;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.ai-feedback-btn:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
 }
 
 .ai-feedback-btn:hover,

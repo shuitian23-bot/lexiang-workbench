@@ -104,7 +104,8 @@ test('AI replies hide seed debug content and retain answer feedback', async () =
   assert.match(messages, /stripSeedDebugBlocks/)
   assert.match(messages, /ai-reply-feedback/)
   assert.match(messages, /有帮助/)
-  assert.match(messages, /没帮助/)
+  assert.match(messages, /联系创建者/)
+  assert.doesNotMatch(messages, /没帮助/)
   assert.match(aiStore, /_stripSeedDebugBlocks/)
 })
 

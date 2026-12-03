@@ -212,7 +212,11 @@ const router = createRouter({
 async function guardUsageDashboard(query: Record<string, unknown>) {
   const access = useUsageDashboardAccess()
   await access.ensureLoaded()
+  if (query.view === 'contacts' && access.routeAllowed(query)) return true
   if (!access.canEnter.value) {
+    if (query.view == null && access.routeAllowed({ view: 'contacts' })) {
+      return { path: '/agent/usage-dashboard', query: { view: 'contacts' }, replace: true }
+    }
     showWorkbenchToast('当前账号没有已确认的数据看板访问资格。')
     return { path: '/portal/home' }
   }

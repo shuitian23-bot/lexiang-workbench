@@ -37,6 +37,7 @@
       :user-menu-visible="userMenuVisible"
       :can-create-scenario-package="canCreateScenarioPackage"
       :can-view-usage-dashboard="canEnterUsageDashboard"
+      :can-view-usage-contacts="canViewUsageContacts"
       @toggle-user-menu="toggleUserMenu"
       @close-user-menu="closeUserMenu"
       @logout="doLogout"
@@ -137,7 +138,8 @@ import { requestOnboardingGuide } from '@/composables/useWorkbenchOnboarding'
 const router   = useRouter()
 const route    = useRoute()
 const appStore = useAppStore()
-const { canEnter: canEnterUsageDashboard, scope: usageDashboardScope, ensureLoaded: ensureUsageDashboardAccess } = useUsageDashboardAccess()
+const { canEnter: canEnterUsageDashboard, scope: usageDashboardScope, ensureLoaded: ensureUsageDashboardAccess, canView: canViewUsage } = useUsageDashboardAccess()
+const canViewUsageContacts = computed(() => canViewUsage('contacts'))
 
 const { user, role, userInitial, sidebarCollapsed, filteredMenuTree } = storeToRefs(appStore)
 const canCreateScenarioPackage = computed(() => Boolean(user.value)
@@ -156,6 +158,15 @@ const pocLogVisible = ref(false)
 const pocReleaseLedger = ref({ records: {} })
 
 const basePocLogRecords = [
+  {
+    time: '2026-12-01',
+    releaseKey: 'workbench-assistant-result-contact-20261201',
+    title: 'AI 助手结果支持联系创建者',
+    changePoint: '通过 AI 助手结果下方的「联系创建者」提交反馈，可勾选附上本轮问答。反馈提交后进入使用数据看板的「Badcase 记录」。',
+    detail: '数据概览汇总 Badcase 解决率、优先级和各 PM 的处理进展，可查看对应问题。创建者和管理员可更新处理状态、优先级、根因和处理结果。演示看板提供 5 条样例，演示操作保存在当前浏览器。',
+    deployTargets: [],
+    status: '各环境发布情况见发布记录'
+  },
   {
     time: '2026-12-01',
     releaseKey: 'workbench-sales-1127-20261201',
@@ -1258,12 +1269,13 @@ function openOnboarding() {
 }
 async function openUsageDashboardPage() {
   await ensureUsageDashboardAccess()
-  if (!canEnterUsageDashboard.value) return
+  if (!canEnterUsageDashboard.value && !canViewUsageContacts.value) return
   closeUserMenu()
   appStore.setActiveTempTab(null)
   appStore.ensureStaticTab('agent.usageDashboard')
   appStore.setActiveStaticTab('agent.usageDashboard')
-  router.push({ path: '/agent/usage-dashboard', query: usageDashboardScope.value === 'person' ? { view: 'rankings' } : {} })
+  const view = canEnterUsageDashboard.value ? (usageDashboardScope.value === 'person' ? 'rankings' : undefined) : 'contacts'
+  router.push({ path: '/agent/usage-dashboard', query: { view } })
 }
 async function refreshPocReleaseLedger() {
   pocReleaseLedger.value = await loadPocReleaseLedger()

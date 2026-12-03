@@ -45,10 +45,21 @@
             </button>
           </div>
           <div class="account-hub-row">
-            <button v-if="canViewUsageDashboard" type="button" class="account-hub-card account-hub-card-manage" @click="$emit('open-usage-dashboard')">
-              <span class="account-hub-icon account-hub-create-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v16h16M8 15v-4M13 15V7M18 15V4"/></svg></span>
-              <b>Skill使用数据看板</b>
-              <small>查看平台访问、AI 互动、Skill 及创建人统计。</small>
+            <button v-if="canViewUsageDashboard || canViewUsageContacts" type="button" class="account-hub-card account-hub-card-manage" @click="$emit('open-usage-dashboard')">
+              <span class="account-hub-icon account-hub-create-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path v-if="canViewUsageDashboard" d="M4 4v16h16M8 15v-4M13 15V7M18 15V4"/>
+                  <path v-else d="M21 11.5a2 2 0 0 1-2 2H9l-5 4v-4.5a2 2 0 0 1-1-1.7V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2ZM8 9h8"/>
+                </svg>
+              </span>
+              <template v-if="canViewUsageDashboard">
+                <b>Skill使用数据看板</b>
+                <small>查看平台访问、AI 互动、Skill 及创建人统计。</small>
+              </template>
+              <template v-else>
+                <b>Badcase 记录</b>
+                <small>查看你发起或收到的 AI 助手反馈。</small>
+              </template>
             </button>
             <button type="button" class="account-hub-card account-hub-card-manage" @click="$emit('open-permission-manager')">
               <span class="account-hub-icon">◇</span>
@@ -77,6 +88,10 @@
 <script setup>
 defineProps({
   canViewUsageDashboard: {
+    type: Boolean,
+    default: false
+  },
+  canViewUsageContacts: {
     type: Boolean,
     default: false
   },

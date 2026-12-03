@@ -43,6 +43,8 @@ interface AiMessage {
   renderMode?: 'typewriter'
   demoReportQuery?: boolean
   demoReportEntry?: boolean
+  feedbackQuery?: string
+  resultContact?: { sourceLabel?: string; messageId?: number; skillNames?: string[]; calledAt?: string } | null
   artifacts?: string[]
   actionItems?: TaskAction[]
   activityItems?: ConversationActivityItem[]
@@ -319,6 +321,11 @@ const QUERYABLE_SKILL_AUTH_SCENARIOS: QueryableSkillAuthScenario[] = [
     resultBullets: ['结果会围绕规则命中、分值分布和优先级排序。', '只读查询不会改动规则。', '调整规则前会再次请求授权。']
   }
 ]
+export const DEMO_REPORT_SKILL_NAMES = ['pipeline.quality', 'dashboard.overview'].flatMap(pageId => {
+  const skill = QUERYABLE_SKILL_AUTH_SCENARIOS.find(scenario => scenario.pageId === pageId)
+  return skill ? [skill.skillLabel] : []
+})
+
 
 export const useAIStore = defineStore('ai', () => {
   // ---- 面板开关（对应 STATE.aiOpen）----
@@ -602,6 +609,7 @@ export const useAIStore = defineStore('ai', () => {
         body.file_name = payload.fileName
       }
 
+      const calledAt = new Date().toISOString()
       const res  = await fetch(HARNESS_CHAT_ENDPOINT, {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -612,12 +620,15 @@ export const useAIStore = defineStore('ai', () => {
       _markActivityDone('tool_call')
       _upsertActivity('tool_result', 'done', '工具结果已返回', '已拿到 AI 回复内容，正在整理为可读回答。')
       _upsertActivity('streaming', 'running', '生成回复', '正在输出结论、后续动作和可展开结果。')
-      const data = await res.json() as { reply?: string; message?: string; convId?: string; conv_id?: string }
+      const data = await res.json() as { reply?: string; message?: string; convId?: string; conv_id?: string; messageId?: number }
       const reply = data.reply || data.message || '（无回复）'
       convId.value = data.convId || data.conv_id || convId.value
       _markActivityDone('streaming')
       _appendPostReplyActivities(payload, reply)
-      _recordAssistantReply(payload, reply)
+      const messageId = data.messageId
+      _recordAssistantReply(payload, reply, typeof messageId === 'number' && Number.isSafeInteger(messageId) && messageId > 0
+        ? { sourceLabel: getPageLabel(payload.pageId) || 'AI 助手结果', messageId, calledAt }
+        : null)
     } catch (e) {
       if ((e instanceof DOMException && e.name === 'AbortError') || stopRequested) {
         _setActivityItems([
@@ -630,7 +641,7 @@ export const useAIStore = defineStore('ai', () => {
         _settleActivity('tool_call', 'failed', '接口调用失败', e instanceof Error ? e.message : '远端接口暂不可用。')
         _settleActivity('tool_result', 'failed', '工具结果不可用', '接口失败后未返回大模型结果。')
         _settleActivity('error', 'blocked', '大模型不可用', '未生成本地模拟解读，避免把演示内容误当真实分析。')
-        _recordAssistantReply(payload, _mockReply(payload, e))
+        _recordAssistantReply(payload, _mockReply(payload, e), null)
       }
     } finally {
       _finishResponse()
@@ -671,11 +682,13 @@ export const useAIStore = defineStore('ai', () => {
     reportCatalog.forEach(report => { AI_REPORT_ARTIFACTS[report.id] = report })
     const reports = reportCatalog.slice(0, 2)
     if (messages.value.some(msg => msg.demoReportEntry)) return
-    _recordMessage('user', '我准备了质量分析和运营总览两份默认报告。点击卡片里的“展开报告”，会从 Agent 区推送到中间工作区动态页签。', {
+    const sampleQuery = '我准备了质量分析和运营总览两份默认报告。点击卡片里的“展开报告”，会从 Agent 区推送到中间工作区动态页签。'
+    _recordMessage('user', sampleQuery, {
       demoReportQuery: true
     })
     _recordMessage('assistant', '已准备质量分析和运营总览报告，可点击卡片里的“展开报告”推送到中间工作区动态页签。后续查询生成的报告会继续追加在对应回答中。', {
       demoReportEntry: true,
+      feedbackQuery: sampleQuery,
       artifacts: reports.map(report => report.id)
     })
   }
@@ -925,6 +938,15 @@ export const useAIStore = defineStore('ai', () => {
     return lines.filter(Boolean).join('\n\n')
   }
 
+  function _scenarioResultContact(preview: ScenarioApplicationPreview) {
+    const completed = preview.nodes.filter(node => node.status === 'completed')
+    if (preview.status === 'completed' || completed.length) {
+      const { selectableSkills } = useScenarioSkillPackagesStore()
+      const skillNames = completed.map(node => selectableSkills.find(skill => skill.id === node.skillId)?.name || node.skillId)
+      return { sourceLabel: `${preview.name} · 应用测试`, skillNames: [...new Set(skillNames)], calledAt: preview.createdAt }
+    }
+  }
+
   function _scenarioApplicationBranches(packageId: string, preferPublished = false) {
     const runtime = useScenarioSkillPackagesStore().applicationPackage(packageId, { preferPublished })
     return (runtime?.steps || []).filter(step => step.branchDecision && ['first-match', 'all-match'].includes(step.branchDecision.mode)).map(step => ({
@@ -990,6 +1012,7 @@ export const useAIStore = defineStore('ai', () => {
       const preview = scenario.applicationPreview(packageId, actor, preferPublished ? { preferPublished: true } : {})
       const confirmation = preview.status === 'confirmation_required'
       const message = _recordMessage('assistant', _scenarioApplicationText(preview), {
+        resultContact: _scenarioResultContact(preview),
         ...(confirmation ? { actionItems: [
           { type: 'scenario_application_confirm', label: '确认并应用测试', value: key },
           { type: 'scenario_application_cancel', label: '取消测试', value: key }
@@ -1043,7 +1066,7 @@ export const useAIStore = defineStore('ai', () => {
       ...(pending.preferPublished ? { preferPublished: true } : {})
     })
     message.text += requiresConfirmation ? '\n\n已确认本次工作流的 POC 测试范围。' : '\n\n已按所选分支开始本次 POC 测试。'
-    _recordMessage('assistant', _scenarioApplicationText(preview))
+    _recordMessage('assistant', _scenarioApplicationText(preview), { resultContact: _scenarioResultContact(preview) })
   }
 
   async function _decideAuthorizationTask(decision: TaskDecision, pageId: string, context: AiRuntimeContext) {
@@ -1217,7 +1240,7 @@ export const useAIStore = defineStore('ai', () => {
     }
   }
 
-  function _recordAssistantReply(payload: ComposerPayload, reply: string) {
+  function _recordAssistantReply(payload: ComposerPayload, reply: string, resultContact?: AiMessage['resultContact']) {
     const displayReply = _sanitizeModelVendorName(reply)
     const artifacts: string[] = []
     if (_shouldCreateReportArtifact(payload, displayReply)) {
@@ -1237,6 +1260,8 @@ export const useAIStore = defineStore('ai', () => {
     _recordMessage('assistant', displayReply, {
       renderMode: 'typewriter',
       ...(artifacts.length ? { artifacts } : {}),
+      resultContact,
+      ...(resultContact !== null && payload.text ? { feedbackQuery: payload.text } : {}),
       actionItems: _taskActionItems(payload, displayReply),
       activityItems: _snapshotActivities()
     })
@@ -1500,6 +1525,7 @@ export const useAIStore = defineStore('ai', () => {
 
     const payload = pending.payload
     const scenario = pending.scenario
+    const calledAt = new Date().toISOString()
     _setActivityItems([
       _createActivity('thinking', 'done', '授权已确认', `已允许读取「${scenario.skillLabel}」所需的只读数据。`),
       _createActivity('tool_call', 'done', `调用 ${scenario.skillLabel}`, '已按本次请求读取示例数据。'),
@@ -1511,7 +1537,9 @@ export const useAIStore = defineStore('ai', () => {
     }
 
     _recordTaskLog('skill', `完成授权查询：${scenario.skillLabel}`, scenario.pageId)
-    _recordAssistantReply(payload, _queryableSkillAuthorizedReply(payload, scenario))
+    _recordAssistantReply(payload, _queryableSkillAuthorizedReply(payload, scenario), {
+      skillNames: [scenario.skillLabel], calledAt
+    })
     _clearActivityItems()
 
     if (scenario.pageId !== payload.pageId) {
@@ -1569,6 +1597,7 @@ export const useAIStore = defineStore('ai', () => {
 
   function _runEmployeeCertificationSkill(payload: ComposerPayload, options: { recordUser?: boolean } = {}) {
     if (options.recordUser !== false) _recordMessage('user', payload.userMsg)
+    const calledAt = new Date().toISOString()
     const reportData = createEmployeeCertificationReport({
       prompt: payload.text || payload.userMsg
     })
@@ -1600,6 +1629,8 @@ export const useAIStore = defineStore('ai', () => {
     _recordMessage('assistant', reply, {
       renderMode: 'typewriter',
       artifacts: [report.id],
+      resultContact: { skillNames: ['职场认证与转化综合简报'], calledAt },
+      feedbackQuery: payload.text,
       activityItems: _snapshotActivities()
     })
     _clearActivityItems()

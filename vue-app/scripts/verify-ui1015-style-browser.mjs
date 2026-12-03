@@ -202,6 +202,12 @@ async function agentCases() {
   const { context, page } = await setup()
   await page.goto(origin + '/admin-vue/reviews/summary')
   await page.locator('.review-summary-page').waitFor()
+  const skip = page.getByRole('button', { name: '跳过', exact: true })
+  await skip.waitFor({ state: 'visible', timeout: 2500 }).catch(() => {})
+  if (await skip.isVisible()) await skip.click()
+  await page.route('**/api/harness/result-contacts/recipient?*', route =>
+    route.fulfill({ json: { creatorNames: ['fixture-creator'], record: null } })
+  )
   await page.evaluate(async () => {
     const { useAIStore } = await import('/admin-vue/src/stores/ai.ts')
     const ai = useAIStore()
@@ -212,7 +218,7 @@ async function agentCases() {
       { id: 'ui-answer-1', role: 'assistant', text: '第一条回答：请先核对结果。', at,
         activityItems: [{ id: 'step-failed', kind: 'tool_call', title: '早期查询失败', status: 'failed', detail: '保留原始失败记录' }, { id: 'step-done', kind: 'tool_result', title: '读取样例完成', status: 'done' }],
         actionItems: [action('scenario_application_confirm', '确认样例 A', 'confirm-A'), action('navigate', '查看样例 B', 'navigate-B')] },
-      { role: 'assistant', text: '第二条回答：这是同轮补充信息。', at,
+      { role: 'assistant', text: '第二条回答：这是同轮补充信息。', at, resultContact: { sourceLabel: '样例结果' },
         actionItems: [action('scenario_application_cancel', '取消样例 C', 'cancel-C'), action('navigate', '查看样例 D', 'navigate-D')] },
       { id: 'ui-user-2', role: 'user', text: '开始第二轮独立问题', at },
       { id: 'ui-answer-3', role: 'assistant', text: '第三条回答：保持新的独立轮次。', at,
@@ -226,6 +232,8 @@ async function agentCases() {
     ai.toggleOpen(true)
   })
   const ai = page.locator('#ai-panel')
+  const usageNotice = page.getByRole('button', { name: '同意', exact: true })
+  if (await usageNotice.isVisible()) await usageNotice.click()
   const groups = ai.locator('.ai-merged-reply')
   await groups.first().waitFor()
   assert.equal(await groups.count(), 2)
@@ -240,19 +248,26 @@ async function agentCases() {
   const first = ai.locator('.ai-answer-part[data-agent-message-index="1"]')
   const second = ai.locator('.ai-answer-part[data-agent-message-index="2"]')
   await first.getByRole('button', { name: '有帮助', exact: true }).click()
-  await second.getByRole('button', { name: '没帮助', exact: true }).click()
+  await second.getByRole('button', { name: '有帮助', exact: true }).click()
+  const contactButton = second.getByRole('button', { name: '联系创建者', exact: true })
+  await contactButton.click()
+  const dialog = page.getByRole('dialog', { name: '联系创建者' })
+  await dialog.getByText('fixture-creator、工作台管理员').waitFor()
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'hidden' })
+  await page.waitForFunction(() => document.activeElement?.textContent.trim() === '联系创建者')
   assert.equal(await first.getByRole('button', { name: '有帮助', exact: true }).getAttribute('aria-pressed'), 'true')
-  assert.equal(await second.getByRole('button', { name: '没帮助', exact: true }).getAttribute('aria-pressed'), 'true')
+  assert.equal(await second.getByRole('button', { name: '有帮助', exact: true }).getAttribute('aria-pressed'), 'true')
   await first.getByRole('button', { name: '有帮助', exact: true }).click()
   assert.equal(await first.getByRole('button', { name: '有帮助', exact: true }).getAttribute('aria-pressed'), 'false')
-  assert.equal(await second.getByRole('button', { name: '没帮助', exact: true }).getAttribute('aria-pressed'), 'true')
+  assert.equal(await second.getByRole('button', { name: '有帮助', exact: true }).getAttribute('aria-pressed'), 'true')
   for (const viewportWidth of [1440, 1280]) {
     await page.setViewportSize({ width: viewportWidth, height: 1000 })
     await settle(page)
     for (const width of [380, 492]) {
       await agentWidth(page, width)
       assert.equal(await ai.locator('.ai-task-btn').count(), 5)
-      assert.equal(await second.getByRole('button', { name: '没帮助', exact: true }).getAttribute('aria-pressed'), 'true')
+      assert.equal(await second.getByRole('button', { name: '有帮助', exact: true }).getAttribute('aria-pressed'), 'true')
       const timestamps = await groups.first().locator('.ai-answer-part').evaluateAll(parts => parts.map(part => {
         const time = part.querySelector('.ai-message-time').getBoundingClientRect(), box = part.getBoundingClientRect()
         return { inside: time.top >= box.top && time.bottom <= box.bottom + 1, top: time.top, bottom: time.bottom }
