@@ -40,6 +40,20 @@ try {
   page.on('pageerror', error => pageErrors.push(error.message))
   page.setDefaultTimeout(7000)
   const button = (name, root = page) => root.getByRole('button', { name, exact: true })
+  // Some workbench versions open the assistant on load, others use a collapsed panel.
+  // Only interact with the notice in the isolated local browser fixture.
+  const openAssistant = async target => {
+    const open = button('打开 AI 助手', target)
+    const expand = button('展开 AI 助手', target)
+    await open.or(expand).first().waitFor()
+    if (await open.isVisible()) {
+      await open.click()
+      const consent = button('同意', target.getByRole('dialog', { name: '使用提示' }))
+      await consent.or(expand).first().waitFor()
+      if (await consent.isVisible()) await consent.click()
+    }
+    await expand.waitFor()
+  }
   const validateLayout = async () => {
     resizes.push(await page.evaluate(() => {
       const panel = document.querySelector('#ai-panel')
@@ -132,6 +146,7 @@ try {
 
   await page.goto(base + '/poc/adfs-login?pocAccount=admin')
   await page.waitForURL(base + '/poc/workbench/portal/home')
+  await openAssistant(page)
   await button('进入营销专家').waitFor()
   const sidebarInputHeight = (await textarea.boundingBox()).height
   assert.ok(sidebarInputHeight > 0 && sidebarInputHeight < 56, 'Sidebar textarea height was ' + sidebarInputHeight + 'px')
@@ -253,6 +268,7 @@ try {
 
   await button('还原侧栏').click()
   await page.reload()
+  await openAssistant(page)
   await button('模拟初审通过').click()
   await button('模拟终审通过').waitFor()
   assert.equal(await button('确认启动投放').count(), 0)
@@ -289,6 +305,7 @@ try {
   await button('还原侧栏').click()
   assert.equal(await page.locator('[data-receipt="' + id + '"]').getByRole('status').count(), 0, 'Completed approval reminders clear on launch')
   await page.reload()
+  await openAssistant(page)
   await enterExpert()
   await button('未完任务').click()
   await originalTask.getByText('执行中（模拟）', { exact: true }).waitFor()
@@ -540,6 +557,7 @@ try {
   await button('提交审批', detail).click()
   await button('先离开', detail).click()
   await page.reload()
+  await openAssistant(page)
   await button('模拟初审通过', winterReceipt).click()
   await button('模拟终审通过', winterReceipt).click()
   await button('查看未完任务').click()
@@ -615,6 +633,7 @@ try {
   normalPage.setDefaultTimeout(7000)
   await normalPage.goto(base + '/portal/home')
   await normalPage.waitForURL(base + '/portal/home')
+  await openAssistant(normalPage)
   assert.equal(await button('进入营销专家', normalPage).count(), 0)
   await button('展开 AI 助手', normalPage).click()
   assert.equal(await button('选择营销专家', normalPage).count(), 0)
