@@ -11,6 +11,7 @@ const MAX_RESOLUTION_LENGTH = 2000;
 const CONTACT_CATEGORIES = new Set(['incorrect', 'incomplete', 'usage', 'suggestion', 'other']);
 const CONTACT_STATUSES = new Set(['pending', 'processing', 'resolved']);
 const CONTACT_PRIORITIES = new Set(['', 'p00', 'p0', 'p1', 'p2', 'p3']);
+const SUGGESTED_PRIORITIES = Object.freeze({ incorrect: 'p1', incomplete: 'p2', usage: 'p2', suggestion: 'p3', other: 'p2' });
 const ITCODE = /^[a-z0-9][a-z0-9._-]{0,127}$/i;
 const SQLITE_UTC = '%Y-%m-%dT%H:%M:%fZ';
 const MAX_CALL_WINDOW = 30 * 60_000;
@@ -71,9 +72,23 @@ function readCreatorBinding(config) {
   }
 }
 
-function contactRecord({ creatorNamesJson, adminNamesJson, skillNamesJson, id, canManage, ...fields }) {
+function suggestPriority(category) {
+  return Object.hasOwn(SUGGESTED_PRIORITIES, category) ? SUGGESTED_PRIORITIES[category] : '';
+}
+
+function priorityState(record) {
+  const suggestedPriority = record.suggestedPriority ?? suggestPriority(record.category);
+  const priority = record.priority || suggestedPriority;
+  // Legacy grades have no source. A grade differing from the system suggestion
+  // also stays manual if an older server binary saved it during a rollback.
+  const isManual = record.priority && (record.prioritySource !== 'system' || priority !== suggestedPriority);
+  return { priority, suggestedPriority, prioritySource: priority ? (isManual ? 'manual' : 'system') : null };
+}
+
+function contactRecord({ creatorNamesJson, adminNamesJson, skillNamesJson, id, canManage, canEditPriority, ...fields }) {
   return {
-    id: String(id), ...fields, canManage: Boolean(canManage), creatorNames: JSON.parse(creatorNamesJson),
+    id: String(id), ...fields, ...priorityState(fields),
+    canManage: Boolean(canManage), canEditPriority: Boolean(canEditPriority), creatorNames: JSON.parse(creatorNamesJson),
     adminNames: JSON.parse(adminNamesJson), skillNames: JSON.parse(skillNamesJson)
   };
 }
@@ -118,6 +133,8 @@ function createWorkbenchResultContacts(db) {
       status: "TEXT NOT NULL DEFAULT 'pending'",
       root_cause: 'TEXT',
       priority: 'TEXT',
+      suggested_priority: 'TEXT',
+      priority_source: 'TEXT',
       resolution: 'TEXT',
       updated_at: 'TEXT',
       skill_names: 'TEXT',
@@ -183,6 +200,7 @@ function createWorkbenchResultContacts(db) {
     c.id, c.created_at AS createdAt, c.source_label AS sourceLabel, c.sender_name AS senderName, c.message,
     c.category, c.expected_outcome AS expectedOutcome,
     c.status, COALESCE(c.root_cause, '') AS rootCause, COALESCE(c.priority, '') AS priority,
+    c.suggested_priority AS suggestedPriority, c.priority_source AS prioritySource, @platformAdmin AS canEditPriority,
     COALESCE(c.resolution, '') AS resolution, c.updated_at AS updatedAt,
     COALESCE(c.skill_names, source.tool_names, '[]') AS skillNamesJson,
     COALESCE(c.called_at, ${legacyResultTime}) AS calledAt,
@@ -216,11 +234,13 @@ function createWorkbenchResultContacts(db) {
   const insertContact = db.prepare(`
     INSERT INTO workbench_result_contacts (
       sender_id, sender_name, result_key, message_id, source_label, message, category, expected_outcome,
-      skill_names, called_at, call_time_source, query_snapshot, response_snapshot
+      skill_names, called_at, call_time_source, query_snapshot, response_snapshot,
+      priority, suggested_priority, priority_source
     )
     VALUES (
       @senderId, @senderName, @resultKey, @messageId, @sourceLabel, @message, @category, @expectedOutcome,
-      @skillNames, @calledAt, @callTimeSource, @query, @response
+      @skillNames, @calledAt, @callTimeSource, @query, @response,
+      @priority, @priority, @prioritySource
     )
   `);
   const insertCreator = db.prepare(`
@@ -241,10 +261,12 @@ function createWorkbenchResultContacts(db) {
       return { status: 409, error: '接收人已更新，请重新确认后提交。' };
     }
     const clock = snapshotCallTime(calledAt, result.calledAt);
+    const priority = suggestPriority(category);
     const { lastInsertRowid } = insertContact.run({
       senderId: actor.id, senderName: actor.username, resultKey: reference.key, messageId: reference.messageId,
       sourceLabel, message, category, expectedOutcome, skillNames: JSON.stringify(result.skillNames),
-      calledAt: clock.time, callTimeSource: clock.source, query: query || null, response: response || null
+      calledAt: clock.time, callTimeSource: clock.source, query: query || null, response: response || null,
+      priority: priority || null, prioritySource: priority ? 'system' : null
     });
     for (const creator of creators) insertCreator.run(lastInsertRowid, creator.id, creator.name);
     return { status: 201, record: contactRecord(findContact.get(readScope)) };
@@ -252,17 +274,33 @@ function createWorkbenchResultContacts(db) {
 
   const writeTriage = db.prepare(`
     UPDATE workbench_result_contacts
-    SET status = @status, root_cause = @rootCause, priority = @priority, resolution = @resolution, updated_at = @updatedAt
+    SET status = @status, root_cause = @rootCause, resolution = @resolution, updated_at = @updatedAt
     WHERE id = @id
   `);
-  const triage = db.transaction((readScope, changes, expectedUpdatedAt) => {
+  const writePriority = db.prepare(`
+    UPDATE workbench_result_contacts SET priority = ?, priority_source = ? WHERE id = ?
+  `);
+  const triage = db.transaction((readScope, { priority, ...changes }, expectedUpdatedAt) => {
     const current = findSummary.get(readScope);
     if (!current) return { status: 404, error: '未找到 Badcase 记录。' };
     if (!current.canManage) return { status: 403, error: '此账号只能查看这条 Badcase 记录。' };
+    const grading = priorityState(current);
+    const legacyBlank = priority === '' && grading.prioritySource !== 'manual';
+    if (!current.canEditPriority && priority !== undefined && priority !== grading.priority && !legacyBlank) {
+      return { status: 403, error: '只有管理员可以调整处理优先级。' };
+    }
     if (current.updatedAt !== expectedUpdatedAt) return { status: 409, error: '处理记录已更新，请刷新后重试。' };
     const previousTime = Date.parse(current.updatedAt) || 0;
     const updatedAt = new Date(Math.max(previousTime + 1, Date.now())).toISOString();
     writeTriage.run({ ...changes, id: readScope.id, updatedAt });
+    if (current.canEditPriority && priority !== undefined) {
+      if (priority === '') {
+        const suggestion = grading.suggestedPriority;
+        writePriority.run(suggestion || null, suggestion ? 'system' : null, readScope.id);
+      } else if (priority !== grading.priority) {
+        writePriority.run(priority, 'manual', readScope.id);
+      }
+    }
     return { status: 200, record: contactRecord(findSummary.get(readScope)) };
   });
 
@@ -316,10 +354,11 @@ function createWorkbenchResultContacts(db) {
   });
 
   router.patch('/:contactId', (req, res) => {
-    const { status, priority = '', rootCause, resolution, expectedUpdatedAt } = req.body || {};
+    const { status, priority, rootCause, resolution, expectedUpdatedAt } = req.body || {};
     const normalizedCause = optionalText(rootCause, MAX_ROOT_CAUSE_LENGTH);
     const normalizedResolution = optionalText(resolution, MAX_RESOLUTION_LENGTH);
-    if (!CONTACT_STATUSES.has(status) || !CONTACT_PRIORITIES.has(priority) || normalizedCause === null || normalizedResolution === null
+    if (!CONTACT_STATUSES.has(status) || (priority !== undefined && !CONTACT_PRIORITIES.has(priority))
+      || normalizedCause === null || normalizedResolution === null
       || (expectedUpdatedAt !== null && !isCanonicalIso(expectedUpdatedAt))) {
       return res.status(400).json({ error: '请检查状态、优先级、原因和处理结论。' });
     }

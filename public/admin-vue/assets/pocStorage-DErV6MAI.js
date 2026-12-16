@@ -1,0 +1,1 @@
+import{a6 as t,a7 as a,a8 as s}from"./index-DFdZHzGH.js";const n=t(()=>window.localStorage,a),r=t(()=>window.sessionStorage,a);function c(o){return!a||o===null?o:o.startsWith(s)?o.slice(s.length):""}export{c as a,r as b,n as p};
