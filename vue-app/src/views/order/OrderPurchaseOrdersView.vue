@@ -101,8 +101,8 @@
         </section>
 
         <section class="order-list-workspace" aria-label="协议采购单列表工作区">
-          <form class="order-query-panel standard-filter-controls" aria-label="筛选条件" @submit.prevent="applyQuery">
-            <label>
+          <FilterLayout class="order-query-panel standard-filter-controls" aria-label="筛选条件" @submit.prevent="applyQuery" :applied="appliedFilters" :defaults="defaultFilters" @remove="removeFilter">
+            <label data-filter-condition data-filter-keys="keyword" data-filter-name="关键词">
               <span>关键词</span>
               <input
                 v-model="draftFilters.keyword"
@@ -110,19 +110,19 @@
                 placeholder="采购单号、客户、协议名称、负责人"
               >
             </label>
-            <label>
+            <label data-filter-condition data-filter-keys="status" data-filter-name="状态">
               <span>状态</span>
-              <select v-model="draftFilters.status">
+              <FilterSelect v-model="draftFilters.status" label="状态">
                 <option v-for="option in statusOptions" :key="option.value" :value="option.value">
-                  {{ option.label }}
+                  {{ option.value === 'all' ? '全部' : option.label }}
                 </option>
-              </select>
+              </FilterSelect>
             </label>
-            <div class="order-query-actions">
+            <template #actions>
               <button class="secondary-action" type="button" @click="resetQuery">重置</button>
               <button class="primary-action" type="submit">查询</button>
-            </div>
-          </form>
+            </template>
+          </FilterLayout>
 
           <section class="order-table-section" aria-label="协议采购单列表">
             <div class="order-table-toolbar">
@@ -191,6 +191,9 @@
 </template>
 
 <script setup lang="ts">
+import FilterLayout from '@/components/content/FilterLayout.vue'
+import { clearFilterFields } from '@/components/content/clearFilterFields'
+import FilterSelect from '@/components/content/FilterSelect.vue'
 import ContentPageHeader from '@/components/content/ContentPageHeader.vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -312,6 +315,11 @@ function formatCurrency(value: number) {
 function formatShortCurrency(value: number) {
   if (value >= 10000) return `${(value / 10000).toFixed(1)}万`
   return formatCurrency(value)
+}
+
+function removeFilter(keys: string[]) {
+  clearFilterFields(draftFilters, appliedFilters.value, defaultFilters, keys)
+  currentPage.value = 1
 }
 </script>
 
@@ -560,9 +568,13 @@ function formatShortCurrency(value: number) {
 }
 
 .order-data-table th {
+  box-sizing: border-box;
+  height: 40px;
+  padding-block: var(--space-2, 8px);
   background: var(--color-bg-muted);
   color: var(--color-text-secondary);
-  font-weight: 800;
+  font-size: var(--text-xs, 12px);
+  font-weight: 500;
 }
 
 .order-data-table td {
@@ -775,4 +787,7 @@ function formatShortCurrency(value: number) {
   }
 }
 .order-list-header { margin-bottom: 16px; }
+.order-query-panel label > span:first-child { position: absolute; width: 1px; height: 1px; padding: 0; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.order-query-panel label { gap: 0; }
+.purchase-orders-page .order-list-workspace .order-query-panel :deep(select) { border-radius: var(--radius-md, 8px) !important; }
 </style>

@@ -1,6 +1,7 @@
 export const CUSTOMER_ORDER_TABS = [
   { key: 'customer', label: '客户订单' },
   { key: 'latest', label: '最新订单' },
+  { key: 'pending', label: '待处理订单' },
   { key: 'unpaid', label: '待付款' },
   { key: 'abnormal', label: '异常订单' },
   { key: 'failed', label: '失败订单' }
@@ -300,11 +301,17 @@ const TAB_ORDER_START = {
 }
 
 export function createCustomerOrderFilters(tab = 'customer') {
-  return { ...EMPTY_FILTERS, orderStart: TAB_ORDER_START[normalizeCustomerOrderTab(tab)] || '' }
+  const activeTab = normalizeCustomerOrderTab(tab)
+  return {
+    ...EMPTY_FILTERS,
+    orderType: activeTab === 'pending' ? '全部' : EMPTY_FILTERS.orderType,
+    orderStart: TAB_ORDER_START[activeTab] || ''
+  }
 }
 
-export function findAgreementCustomerOrder(poNo) {
-  return CUSTOMER_ORDERS.find(row => row.poNo === poNo && row.orderType === '协议产品')
+export function findCustomerOrder(poNo) {
+  const reference = Array.isArray(poNo) ? poNo[0] : poNo
+  return CUSTOMER_ORDERS.find(order => order.poNo === reference)
 }
 
 function normalize(value) {
@@ -325,6 +332,7 @@ export function queryCustomerOrders(options = {}) {
   }
 
   let rows = [...CUSTOMER_ORDERS]
+  if (tab === 'pending') rows = rows.filter(row => row.pending)
   if (tab === 'unpaid') rows = rows.filter(row => row.orderStatus === '待付款')
   if (tab === 'abnormal') rows = rows.filter(row => row.orderStatus === '订单异常')
   if (tab === 'failed') rows = rows.filter(row => row.orderStatus === '下单失败')
@@ -335,11 +343,11 @@ export function queryCustomerOrders(options = {}) {
   rows = rows.filter((row) => {
     const date = row.time.slice(0, 10)
     const verificationDate = row.verificationAt ? row.verificationAt.slice(0, 10) : ''
-    return row.orderType === '协议产品'
-      && (!number || normalize(row.no).includes(number))
+    return (!number || normalize(row.poNo).includes(number))
       && (!name || normalize(`${row.customer} ${row.si} ${row.soldToName}`).includes(name))
       && (verificationStatus === '全部' || row.verificationStatus === verificationStatus)
       && (filters.customerType === '全部' || row.customerType === filters.customerType)
+      && (filters.orderType === '全部' || row.orderType === filters.orderType)
       && (!filters.orderStart || date >= filters.orderStart)
       && (!filters.orderEnd || date <= filters.orderEnd)
       && (!filters.verificationStart || (verificationDate && verificationDate >= filters.verificationStart))

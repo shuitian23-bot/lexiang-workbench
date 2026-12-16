@@ -25,6 +25,7 @@
         :current-page-id="currentPageId"
         :active="isGroupActive(key)"
         :open="openGroups.has(key)"
+        :show-labels="!sidebarCollapsed || isPeeking"
         @toggle="toggleGroup"
         @navigate="navigateTo"
       />
@@ -147,7 +148,9 @@ const canCreateScenarioPackage = computed(() => Boolean(user.value)
   && canAuthorScenarioPackage({ id: user.value || '', permissions: appStore.permissions }))
 
 // 当前 pageId（从路由 meta 读取，对应原 STATE.currentPage）
-const currentPageId = computed(() => route.meta?.pageId || '')
+const currentPageId = computed(() => route.meta?.pageId === 'lead.userProfileDetail'
+  ? route.meta.parentPageId || 'lead.userProfiles'
+  : route.meta?.pageId || '')
 
 // 已展开的分组集合（对应原 .nav-sub.open 状态）
 const openGroups = ref(new Set())
@@ -168,6 +171,42 @@ const basePocLogRecords = [
     deployTargets: [],
     status: '各环境发布情况见发布记录'
   }] : []),
+  {
+    time: '2026-12-10',
+    releaseKey: 'workbench-ui-1209-5-20261210',
+    title: '门户工作台 1209-5 样式更新',
+    changePoint: '更新侧栏展开和收起时的联想标识，对齐用户档案与看板、订单筛选和商品及反馈弹窗的样式。',
+    detail: '窄屏时表格在区域内横向滚动，弹窗正文独立滚动，底部操作可达。',
+    deployTargets: [],
+    status: '各环境发布情况见发布记录'
+  },
+  {
+    time: '2026-12-09',
+    releaseKey: 'workbench-lead-user-profile-rules-20261209',
+    title: '统一用户档案规则筛选交互',
+    changePoint: '用户档案筛选和自定义概览统一使用工作台的下拉框、日期选择器和且或切换。',
+    detail: '修复日期模式切换和日历浮层裁切。规则填写有误时，在筛选或保存时显示对应提示。',
+    deployTargets: [],
+    status: '各环境发布情况见发布记录'
+  },
+  {
+    time: '2026-12-09',
+    releaseKey: 'workbench-lead-user-profiles-entry-20261209',
+    title: '优化用户档案列表与筛选控件',
+    changePoint: '移除用户档案列表的“操作”列，基础筛选下拉框统一使用工作台样式。',
+    detail: '点击 Lenovo ID 打开对应的用户画像。注册通路、会员组、会员等级和绑定状态使用工作台的下拉选择器。',
+    deployTargets: [],
+    status: '各环境发布情况见发布记录'
+  },
+  {
+    time: '2026-12-07',
+    releaseKey: 'workbench-lead-user-dashboard-profiles-20261207',
+    title: '企业客户管理新增用户看板和用户档案',
+    changePoint: '新增用户看板、用户档案及档案详情。',
+    detail: '使用演示数据查看会员指标和趋势，筛选档案并打开用户画像。筛选概览、打分及批量操作在浏览器内演示。',
+    deployTargets: [],
+    status: '各环境发布情况见发布记录'
+  },
   {
     time: '2026-12-01',
     releaseKey: 'workbench-assistant-result-contact-20261201',

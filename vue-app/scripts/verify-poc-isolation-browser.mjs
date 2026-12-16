@@ -28,7 +28,7 @@ const demo = normal + '/poc'
 const full = demo + '/workbench'
 const out = process.env.POC_QA_EVIDENCE_DIR || path.join(os.tmpdir(), 'poc-isolation-qa' + (built ? '-build' : ''))
 await fs.mkdir(out, { recursive: true })
-const browser = await playwright.chromium.launch({ headless: true })
+const browser = await playwright.chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined })
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
 context.setDefaultTimeout(15000)
 const api = [], errors = []
@@ -95,7 +95,10 @@ try {
     await example.getByRole('button', { name: /^查看详情/ }).click()
     const exampleDialog = page.getByRole('dialog', { name: /Badcase 详情/ })
     await exampleDialog.getByText('演示样例', { exact: true }).waitFor()
-    assert.equal(await exampleDialog.getByLabel('优先级', { exact: true }).inputValue(), 'p2')
+    const urgency = exampleDialog.getByLabel('紧急程度', { exact: true })
+    assert.equal(await urgency.inputValue(), 'p2')
+    assert.equal(await urgency.locator('option:checked').textContent(), 'P2 中')
+    assert.equal(await urgency.locator('option', { hasText: '使用系统建议' }).count(), 0)
     await exampleDialog.getByRole('button', { name: '关闭', exact: true }).click()
     assert.equal(api.length, 0, 'The POC contact dashboard does not read the real contact inbox')
     console.log('The isolated administrator can open the labelled contact dashboard without backend requests')

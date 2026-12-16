@@ -1,5 +1,5 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
-import { useAppStore } from '@/stores/app'
+import { rememberUserProfileDetailPath, useAppStore } from '@/stores/app'
 import { allowPocLogin, appBase, isPocSandbox, isPocWorkbench, normalAppBase } from '@/config/runtimeMode'
 import { findPocLoginChoice } from '@/services/pocLoginChoices'
 import { aiInspectRoutes } from '@/views/aiinspect/routes'
@@ -36,6 +36,9 @@ const LeadDashboard = () => import('@/views/lead/LeadDashboardView.vue')
 const LeadPool = () => import('@/views/lead/LeadPoolView.vue')
 const LeadGovernmentPool = () => import('@/views/lead/LeadGovernmentPoolView.vue')
 const LeadScore = () => import('@/views/lead/LeadScoreView.vue')
+const UserDashboard = () => import('@/views/lead/UserDashboardView.vue')
+const UserProfiles = () => import('@/views/lead/UserProfilesView.vue')
+const UserProfileDetail = () => import('@/views/lead/UserProfileDetailView.vue')
 const OrderPurchaseOrders = () => import('@/views/order/OrderPurchaseOrdersView.vue')
 const AgreementOrder = () => import('@/views/order/AgreementOrderView.vue')
 const ProductVideoConfig = () => import('@/views/advertising/ProductVideoConfigView.vue')
@@ -53,6 +56,11 @@ const AgentPermissions = () => import('@/views/agent/AgentPermissionsView.vue')
 const UsageDashboard = () => import('@/views/agent/UsageDashboardView.vue')
 const AdminCleanupEmailMock = () => import('@/views/agent/AdminCleanupEmailMockView.vue')
 const AccountEnableRequest = () => import('@/views/AccountEnableRequestView.vue')
+
+const GovernmentCustomOrder = () => import('@/views/ai-product/GovernmentCustomOrderView.vue')
+const GovernmentCustomRecords = () => import('@/views/ai-product/government-custom-order/GovernmentOrderRecordsView.vue')
+const GovernmentProductDetail = () => import('@/views/ai-product/government-custom-order/GovernmentProductDetailPreview.vue')
+const governmentListMeta = { pageId: 'aiProduct.governmentCustomList', group: 'productManagement' }
 
 const routes: RouteRecordRaw[] = [
   {
@@ -97,6 +105,18 @@ const routes: RouteRecordRaw[] = [
     meta: { group: 'sales' }
   },
   {
+    path: '/ai-product/product-management/government-custom-order/preview/:previewId',
+    name: 'government-product-detail-preview',
+    component: GovernmentProductDetail,
+    meta: governmentListMeta
+  },
+  {
+    path: '/ai-product/product-management/government-custom-order/exclusive/:previewId',
+    name: 'government-exclusive-product',
+    component: GovernmentProductDetail,
+    meta: governmentListMeta
+  },
+  {
     path: '/',
     component: AppLayout,
     // 所有业务路由都需要登录（在 beforeEach 中统一拦截）
@@ -133,6 +153,63 @@ const routes: RouteRecordRaw[] = [
       { path: 'lead/pool',            component: LeadPool, meta: { pageId: 'lead.pool',      group: 'lead' } },
       { path: 'lead/government-pool', component: LeadGovernmentPool, meta: { pageId: 'lead.governmentPool', group: 'lead' } },
       { path: 'lead/score',           component: LeadScore, meta: { pageId: 'lead.score',     group: 'lead' } },
+      { path: 'lead/user-dashboard', component: UserDashboard, meta: { pageId: 'lead.userDashboard', group: 'lead', requiresLeadMenu: true } },
+      { path: 'lead/user-profiles', component: UserProfiles, meta: { pageId: 'lead.userProfiles', group: 'lead', requiresLeadMenu: true } },
+      { path: 'lead/user-profile-detail', component: UserProfileDetail, meta: { pageId: 'lead.userProfileDetail', parentPageId: 'lead.userProfiles', group: 'lead', requiresLeadMenu: true } },
+
+      // 商品中心
+      {
+        path: 'ai-product/product-management/government-custom-list',
+        name: 'government-order-list',
+        component: GovernmentCustomRecords,
+        props: { mode: 'list' },
+        meta: { pageId: 'aiProduct.governmentCustomList', group: 'productManagement' }
+      },
+      {
+        path: 'ai-product/product-management/government-custom-list/:recordId',
+        name: 'government-order-list-detail',
+        component: GovernmentCustomRecords,
+        props: route => ({ mode: 'list', recordId: String(route.params.recordId || '') }),
+        meta: governmentListMeta
+      },
+      {
+        path: 'ai-product/product-management/government-custom-order/new',
+        name: 'government-order-new',
+        component: GovernmentCustomOrder,
+        props: { fresh: true },
+        meta: governmentListMeta
+      },
+      {
+        path: 'ai-product/product-management/government-custom-order/draft',
+        name: 'government-order-draft',
+        component: GovernmentCustomOrder,
+        props: { resumeDraft: true },
+        meta: governmentListMeta
+      },
+      {
+        path: 'ai-product/product-management/government-custom-order/edit/:recordId',
+        name: 'government-order-edit',
+        component: GovernmentCustomOrder,
+        props: route => ({ recordId: String(route.params.recordId) }),
+        meta: governmentListMeta
+      },
+      {
+        path: 'ai-product/product-management/government-custom-review/:recordId?',
+        name: 'government-order-review',
+        component: GovernmentCustomRecords,
+        props: route => ({ mode: 'review', recordId: String(route.params.recordId || '') }),
+        meta: governmentListMeta
+      },
+      {
+        path: 'ai-product/private-customization/products',
+        component: () => import('@/views/ai-product/private-customization/CustomProductsView.vue'),
+        meta: { pageId: 'aiProduct.customProducts', group: 'privateCustomization' }
+      },
+      {
+        path: 'ai-product/private-customization/models',
+        component: () => import('@/views/ai-product/private-customization/ModelsView.vue'),
+        meta: { pageId: 'aiProduct.customModels', group: 'privateCustomization' }
+      },
 
       // 订单管理
       { path: 'order/purchase-orders',     component: OrderPurchaseOrders, meta: { pageId: 'order.purchaseOrders', group: 'order' } },
@@ -274,8 +351,16 @@ router.beforeEach(async (to) => {
       return { path: '/login', query: { redirect: to.fullPath } }
     }
   }
+  if (to.meta.requiresLeadMenu && !appStore.visibleMenus.includes('lead')) {
+    showWorkbenchToast('当前账号没有企业客户管理菜单的访问权限。')
+    return { path: '/portal/home' }
+  }
   if (to.meta.pageId === 'dataCenter.channelCodes' && !appStore.visibleMenus.includes('dataCenter')) {
     showWorkbenchToast('当前账号没有渠道监测码管理权限。')
+    return { path: '/portal/home' }
+  }
+  if (to.path.startsWith('/ai-product/') && !appStore.visibleMenus.some(group => group === to.meta.group)) {
+    showWorkbenchToast('当前账号没有该商品菜单的访问权限。')
     return { path: '/portal/home' }
   }
   if (Object.prototype.hasOwnProperty.call(ACTIVITY_POINTS_MENU.children, String(to.meta.pageId)) && !canUseActivityPoints(appStore.user, appStore.role, appStore.permissions)) {
@@ -284,6 +369,11 @@ router.beforeEach(async (to) => {
   }
   if (to.path === '/agent/usage-dashboard') return guardUsageDashboard(to.query)
   return true
+})
+
+router.afterEach((to, _from, failure) => {
+  const pageId = String(to.meta.pageId ?? '')
+  if (!failure && pageId === 'lead.userProfileDetail') rememberUserProfileDetailPath(to.fullPath)
 })
 
 export default router

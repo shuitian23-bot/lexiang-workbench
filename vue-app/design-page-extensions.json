@@ -255,6 +255,118 @@
         "使用本地演示数据，真实会员查询、审核与账号服务未接入",
         "宽屏与窄屏筛选布局待浏览器验收"
       ]
+    },
+    {
+      "pageId": "aiProduct.governmentCustomList",
+      "label": "政企私定列表",
+      "route": "/ai-product/product-management/government-custom-list",
+      "pageType": "T2",
+      "components": [
+        "C1",
+        "C2",
+        "C3",
+        "C8",
+        "C9"
+      ],
+      "implementation": "O1",
+      "visualStatus": "VA-0",
+      "remainingStates": [
+        "成交、发布与维护操作沿用本地演示数据，真实业务接口未接入"
+      ]
+    },
+    {
+      "pageId": "aiProduct.customProducts",
+      "label": "定制商品管理",
+      "route": "/ai-product/private-customization/products",
+      "pageType": "T7",
+      "components": [
+        "C1",
+        "C2",
+        "C3",
+        "C8",
+        "C9"
+      ],
+      "implementation": "O1",
+      "visualStatus": "VA-0",
+      "remainingStates": [
+        "成交、发布与维护操作沿用本地演示数据，真实业务接口未接入"
+      ]
+    },
+    {
+      "pageId": "aiProduct.customModels",
+      "label": "机型维护",
+      "route": "/ai-product/private-customization/models",
+      "pageType": "T7",
+      "components": [
+        "C1",
+        "C2",
+        "C3",
+        "C8",
+        "C9"
+      ],
+      "implementation": "O1",
+      "visualStatus": "VA-0",
+      "remainingStates": [
+        "成交、发布与维护操作沿用本地演示数据，真实业务接口未接入"
+      ]
+    },
+    {
+      "pageId": "lead.userDashboard",
+      "label": "用户看板",
+      "route": "/lead/user-dashboard",
+      "pageType": "T3",
+      "components": [
+        "C1",
+        "C2",
+        "C3",
+        "C4",
+        "C5",
+        "C9"
+      ],
+      "implementation": "O1",
+      "visualStatus": "VA-0",
+      "remainingStates": [
+        "使用本地演示会员聚合数据，未接入真实会员服务",
+        "本轮筛选、图表与响应式验收见独立验证"
+      ]
+    },
+    {
+      "pageId": "lead.userProfiles",
+      "label": "用户档案",
+      "route": "/lead/user-profiles",
+      "pageType": "T2",
+      "components": [
+        "C1",
+        "C2",
+        "C3",
+        "C8",
+        "C9"
+      ],
+      "implementation": "O1",
+      "visualStatus": "VA-0",
+      "remainingStates": [
+        "使用本地演示会员数据与自定义概览，未接入真实客户服务",
+        "真实批量业务操作与权限审批未接入"
+      ]
+    },
+    {
+      "pageId": "lead.userProfileDetail",
+      "label": "用户画像",
+      "route": "/lead/user-profile-detail",
+      "pageType": "T2",
+      "components": [
+        "C1",
+        "C2",
+        "C3",
+        "C8",
+        "C9"
+      ],
+      "implementation": "O1",
+      "visualStatus": "VA-0",
+      "remainingStates": [
+        "使用本地演示客户详情数据，未接入真实订单、积分、优惠券、外呼、线索和商机服务",
+        "本轮视觉与交互验收见独立验证"
+      ]
     }
   ]
 }

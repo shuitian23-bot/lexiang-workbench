@@ -42,6 +42,7 @@ test('isolated workbench saves a result contact and reads it in the dashboard wi
   assert.equal(example?.isExample, true)
   assert.equal(example.status, 'processing')
   assert.equal(example.priority, 'p2')
+  assert.equal(example.prioritySource, 'system')
   assert.deepEqual(example.skillNames, ['质量分析查询'])
   assert.deepEqual(examples.map(record => [record.id, record.status]), [
     ['sample:quality-analysis', 'processing'],
@@ -52,6 +53,9 @@ test('isolated workbench saves a result contact and reads it in the dashboard wi
   ])
   assert.ok(examples.every(record => record.isExample && record.canManage && !Object.hasOwn(record, 'query')))
   assert.equal(new Set(examples.map(record => record.category)).size, 5)
+  const knowledge = examples.find(record => record.id === 'sample:knowledge-search')
+  assert.deepEqual([knowledge.priority, knowledge.suggestedPriority, knowledge.prioritySource, knowledge.canEditPriority],
+    ['p2', 'p2', 'system', true])
   const exampleDetail = await service.getResultContact(example.id)
   assert.ok(exampleDetail.query && exampleDetail.response && exampleDetail.rootCause && exampleDetail.resolution)
   assert.equal(Object.hasOwn(example, 'query'), false)
@@ -69,6 +73,7 @@ test('isolated workbench saves a result contact and reads it in the dashboard wi
   assert.equal(note.category, 'incomplete')
   assert.equal(note.expectedOutcome, '展示去重规则。')
   assert.equal(note.status, 'pending')
+  assert.deepEqual([note.priority, note.suggestedPriority, note.prioritySource], ['p2', 'p2', 'system'])
   assert.deepEqual(note.skillNames, ['运营总览查询'])
   assert.equal(note.calledAt, '2026-12-02T02:25:40.000Z')
   assert.equal(Object.hasOwn(note, 'query'), false)
@@ -98,6 +103,16 @@ test('isolated workbench saves a result contact and reads it in the dashboard wi
     [exampleUpdate, ...examples.slice(1)])
   const editedExample = await service.getResultContact(example.id)
   assert.equal(editedExample.resolution, '已调整')
+  const manual = await service.updateResultContact(knowledge.id, {
+    ...handling, status: 'pending', priority: 'p0', expectedUpdatedAt: knowledge.updatedAt
+  })
+  assert.deepEqual([manual.priority, manual.suggestedPriority, manual.prioritySource], ['p0', 'p2', 'manual'])
+  const keepGrade = await service.updateResultContact(manual.id, {
+    ...handling, priority: undefined, expectedUpdatedAt: manual.updatedAt
+  })
+  assert.equal(keepGrade.priority, 'p0')
+  const restored = await service.updateResultContact(manual.id, { ...handling, priority: '', expectedUpdatedAt: keepGrade.updatedAt })
+  assert.deepEqual([restored.priority, restored.suggestedPriority, restored.prioritySource], ['p2', 'p2', 'system'])
   const savedKey = [...saved.keys()][0]
   const oldRecord = {
     id: 'demo:old-report', sourceLabel: '历史反馈', createdAt: note.createdAt,
@@ -115,6 +130,7 @@ test('isolated workbench saves a result contact and reads it in the dashboard wi
   assert.deepEqual(legacy.skillNames, [])
   assert.equal(legacy.calledAt, null)
   assert.equal(legacy.status, 'pending')
+  assert.equal(legacy.prioritySource, null)
   assert.equal((await service.getResultContact(legacy.id)).query, '')
   assert.equal(saved.size, 1)
   assert.ok([...saved.keys()].every(key => key.startsWith('leaibot-poc-demo:')))

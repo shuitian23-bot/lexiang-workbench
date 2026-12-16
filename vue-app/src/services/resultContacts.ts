@@ -24,6 +24,7 @@ export const RESULT_CONTACT_STATUSES = { pending: '待处理', processing: '处�
 export const RESULT_CONTACT_PRIORITIES = { p00: 'P00', p0: 'P0', p1: 'P1', p2: 'P2', p3: 'P3' } as const
 export type ResultContactStatus = keyof typeof RESULT_CONTACT_STATUSES
 export type ResultContactPriority = keyof typeof RESULT_CONTACT_PRIORITIES | ''
+type ResultContactPrioritySource = 'system' | 'manual' | null
 
 export interface ResultContactFeedback {
   category: ResultContactCategory
@@ -50,9 +51,12 @@ export interface ResultContactRecord {
   status: ResultContactStatus
   rootCause: string
   priority: ResultContactPriority
+  suggestedPriority: ResultContactPriority
+  prioritySource: ResultContactPrioritySource
   resolution: string
   updatedAt: string | null
   canManage: boolean
+  canEditPriority: boolean
 }
 
 export interface ResultContactDetail extends ResultContactRecord {
@@ -63,7 +67,7 @@ export interface ResultContactDetail extends ResultContactRecord {
 export interface ResultContactHandling {
   status: ResultContactStatus
   rootCause: string
-  priority: ResultContactPriority
+  priority?: ResultContactPriority
   resolution: string
   expectedUpdatedAt: string | null
 }
@@ -92,6 +96,9 @@ export const isDemoResultContacts = isPocWorkbench && allowPocSimulation
 
 const endpoint = '/api/harness/result-contacts'
 const demoRecordsKey = 'workbench-result-contacts:v1'
+const demoSuggestedPriorities = {
+  incorrect: 'p1', incomplete: 'p2', usage: 'p2', suggestion: 'p3', other: 'p2'
+} as const satisfies Record<ResultContactCategory, ResultContactPriority>
 export const DEMO_RESULT_CONTACT_IDENTITIES = {
   reporter: 'sunyf11',
   creator: 'wangxt8',
@@ -106,10 +113,13 @@ const demoExampleDefaults = {
   rootCause: '',
   resolution: '',
   updatedAt: null,
-  canManage: true
+  canManage: true,
+  canEditPriority: true,
+  prioritySource: 'system' as const
 }
 
-const demoExamples: ResultContactDetail[] = [
+type DemoContact = Omit<ResultContactDetail, 'suggestedPriority'> & { suggestedPriority?: ResultContactPriority }
+const demoExamples: DemoContact[] = [
   {
     ...demoExampleDefaults,
     id: 'sample:quality-analysis',
@@ -218,8 +228,19 @@ async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
   return await response.json() as T
 }
 
+function demoPriorityState(record: Partial<Pick<DemoContact, 'category' | 'priority' | 'suggestedPriority' | 'prioritySource'>>):
+  Pick<ResultContactRecord, 'priority' | 'suggestedPriority' | 'prioritySource'> {
+  const category = record.category
+  const suggested = category && Object.prototype.hasOwnProperty.call(demoSuggestedPriorities, category)
+    ? demoSuggestedPriorities[category] : ''
+  const suggestedPriority = record.suggestedPriority ?? suggested
+  const priority = record.priority || suggestedPriority
+  const isManual = record.priority && (record.prioritySource !== 'system' || priority !== suggestedPriority)
+  return { priority, suggestedPriority, prioritySource: priority ? (isManual ? 'manual' : 'system') : null }
+}
+
 function readDemoRecords(): ResultContactDetail[] {
-  const records = JSON.parse(pocLocalStorage.getItem(demoRecordsKey) ?? '[]') as ResultContactDetail[]
+  const records = JSON.parse(pocLocalStorage.getItem(demoRecordsKey) ?? '[]') as DemoContact[]
   const savedIds = new Set(records.map(record => record.id))
   records.push(...demoExamples.filter(example => !savedIds.has(example.id)))
   return records.map(record => ({
@@ -232,10 +253,11 @@ function readDemoRecords(): ResultContactDetail[] {
     callTimeSource: record.callTimeSource ?? null,
     status: record.status ?? 'pending',
     rootCause: record.rootCause ?? '',
-    priority: record.priority ?? '',
+    ...demoPriorityState(record),
     resolution: record.resolution ?? '',
     updatedAt: record.updatedAt ?? null,
     canManage: true,
+    canEditPriority: true,
     query: record.query ?? '',
     response: record.response ?? ''
   }))
@@ -279,7 +301,8 @@ async function saveDemoRecord(target: ResultContactTarget, feedback: ResultConta
       skillNames: target.skillNames ?? [],
       calledAt: target.calledAt ?? null,
       callTimeSource: target.calledAt ? 'client' : null,
-      status: 'pending', rootCause: '', priority: '', resolution: '', updatedAt: null, canManage: true,
+      status: 'pending', rootCause: '', ...demoPriorityState(feedback), resolution: '', updatedAt: null,
+      canManage: true, canEditPriority: true,
       ...feedback, query: feedback.query ?? '', response: feedback.response ?? ''
     }
     pocLocalStorage.setItem(demoRecordsKey, JSON.stringify([record, ...records]))
@@ -353,9 +376,16 @@ export async function updateResultContact(id: string, handling: ResultContactHan
       const existing = records[index]
       if (!existing) throw new ResultContactError(404)
       if (existing.updatedAt !== input.expectedUpdatedAt) throw new ResultContactError(409)
-      const updated = {
-        ...existing, status: input.status, rootCause: input.rootCause, priority: input.priority, resolution: input.resolution,
+      const updated: ResultContactDetail = {
+        ...existing, status: input.status, rootCause: input.rootCause, resolution: input.resolution,
         updatedAt: new Date(Math.max(Date.now(), existing.updatedAt ? Date.parse(existing.updatedAt) + 1 : 0)).toISOString()
+      }
+      if (input.priority === '') {
+        updated.priority = existing.suggestedPriority
+        updated.prioritySource = existing.suggestedPriority ? 'system' : null
+      } else if (input.priority !== undefined && input.priority !== existing.priority) {
+        updated.priority = input.priority
+        updated.prioritySource = 'manual'
       }
       records[index] = updated
       pocLocalStorage.setItem(demoRecordsKey, JSON.stringify(records))

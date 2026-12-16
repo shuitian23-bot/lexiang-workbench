@@ -24,7 +24,13 @@ import { labHeaders } from '@/services/permissionLab'
 import { AI_INSPECT_MENU, withAiInspectMenu } from '@/services/aiInspectAccess'
 import { ACTIVITY_POINTS_MENU, withActivityPointsMenu } from '@/services/activityPointsAccess'
 
-type MenuGroupKey = 'dashboard' | 'geo' | 'employee' | 'lead' | 'order' | 'advertising' | 'aiinspect' | 'promotion' | 'reviews' | 'sales' | 'dataCenter'
+const PRODUCT_CENTER_GROUPS = ['productManagement', 'privateCustomization'] as const
+type ProductCenterGroup = typeof PRODUCT_CENTER_GROUPS[number]
+type MenuGroupKey = 'dashboard' | 'geo' | 'employee' | 'lead' | 'order' | 'advertising' | 'aiinspect' | 'promotion' | 'reviews' | 'sales' | 'dataCenter' | ProductCenterGroup
+
+function isProductCenterGroup(group: unknown): group is ProductCenterGroup {
+  return PRODUCT_CENTER_GROUPS.some(key => key === group)
+}
 export type PageId = string
 
 interface MenuItem {
@@ -157,7 +163,28 @@ export const MENU_TREE: Record<MenuGroupKey, MenuGroup> = {
       'lead.dashboard': { label: '线索看板', path: '/lead/dashboard' },
       'lead.pool':      { label: '线索池',   path: '/lead/pool' },
       'lead.governmentPool': { label: '线索池-政企', path: '/lead/government-pool' },
-      'lead.score':     { label: '打分模型', path: '/lead/score' }
+      'lead.score':     { label: '打分模型', path: '/lead/score' },
+      'lead.userDashboard': { label: '用户看板', path: '/lead/user-dashboard' },
+      'lead.userProfiles': { label: '用户档案', path: '/lead/user-profiles' },
+    }
+  },
+  productManagement: {
+    icon: menuIcon('<rect x="3.5" y="3.5" width="13" height="13" rx="2"/><path d="M7 8h6M7 12h6"/>'),
+    label: '商品管理',
+    children: {
+      'aiProduct.governmentCustomList': {
+        label: '政企私定列表',
+        path: '/ai-product/product-management/government-custom-list',
+        section: '商品管理'
+      }
+    }
+  },
+  privateCustomization: {
+    icon: menuIcon('<path d="m10 2 8 8-8 8-8-8Z"/>'),
+    label: '私人定制',
+    children: {
+      'aiProduct.customProducts': { label: '定制商品管理', path: '/ai-product/private-customization/products' },
+      'aiProduct.customModels': { label: '机型维护', path: '/ai-product/private-customization/models' }
     }
   },
   order: {
@@ -203,6 +230,13 @@ export const MENU_TREE: Record<MenuGroupKey, MenuGroup> = {
   }
 }
 
+const DEFAULT_USER_PROFILE_DETAIL_PATH = '/lead/user-profile-detail'
+let userProfileDetailPath = DEFAULT_USER_PROFILE_DETAIL_PATH
+
+export function rememberUserProfileDetailPath(path: string) {
+  userProfileDetailPath = path
+}
+
 // pageId → path 快速查表
 export function pageIdToPath(pageId: PageId) {
   const specials = {
@@ -225,6 +259,7 @@ export function pageIdToPath(pageId: PageId) {
     'employee.detail': '/hidden/employee/detail',
     'employee.cert-detail': '/hidden/employee/cert-detail',
     'lead.detail': '/hidden/lead/detail',
+    'lead.userProfileDetail': userProfileDetailPath,
     'order.agreement.detail': '/hidden/order/agreement-detail',
     'report.overview': '/hidden/report/overview',
     'report.quality': '/hidden/report/quality',
@@ -259,6 +294,7 @@ export function getPageLabel(pageId: PageId) {
     'employee.detail': '员工详情',
     'employee.cert-detail': '认证详情',
     'lead.detail': '线索详情',
+    'lead.userProfileDetail': '详情',
     'order.agreement.detail': '协议采购订单详情',
     'report.overview': '报告总览',
     'report.quality': '质量报告',
@@ -273,6 +309,7 @@ export function getPageLabel(pageId: PageId) {
 
 // 对应原 workspaceStaticGroupLabel()
 export function getGroupLabel(pageId: PageId) {
+  if (pageId === 'lead.userProfileDetail') return MENU_TREE.lead.label
   const groupLabelMap: Record<string, string> = { agent: 'AI 助手', portal: '首页', sales: '销售工作台' }
   for (const g of Object.values(MENU_TREE)) {
     if (g.children?.[pageId]) return [g.label, g.children[pageId].section].filter(Boolean).join(' / ')
@@ -373,6 +410,9 @@ export const useAppStore = defineStore('app', () => {
           if (!menus.includes(k)) menus.push(k)
         })
         if (perms.includes('*') && !menus.includes('dataCenter')) menus.push('dataCenter')
+        if (perms.includes('*')) {
+          menus = [...new Set([...menus, ...PRODUCT_CENTER_GROUPS])]
+        }
         // 只保留 MENU_TREE 中存在的 key
         visibleMenus.value = menus.filter((k): k is MenuGroupKey => k in MENU_TREE)
 
@@ -398,7 +438,7 @@ export const useAppStore = defineStore('app', () => {
       return
     }
     visibleMenus.value = (Object.keys(MENU_TREE) as MenuGroupKey[]).filter(
-      key => key !== 'dataCenter' || isPocWorkbench
+      key => isPocWorkbench || (key !== 'dataCenter' && !isProductCenterGroup(key))
     )
     permissions.value  = ['*']
     role.value         = '平台管理员'

@@ -132,16 +132,19 @@ defineEmits([
 </script>
 
 <style scoped>
+.account-hub-popover { align-items: safe center; }
+.account-hub-panel { container-type: inline-size; }
 .account-hub-row { display: flex; grid-column: 1 / -1; gap: var(--space-4, 16px); min-width: 0; }
+.account-hub-row:not(:has(> .account-hub-card)) { display: none; }
 .account-hub-row > button { flex: 1 1 0; min-width: 0; }
 .account-hub-create-icon { width: 28px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
 .account-hub-create-icon svg { width: 18px; height: 18px; }
 .account-hub-card-log { grid-column: 1 / -1; min-height: 0; padding: var(--space-4, 16px); }
-@media (max-width: 1100px) {
+@container (max-width: 720px) {
   .account-hub-row-primary { flex-wrap: wrap; }
   .account-hub-row-primary > button { flex-basis: calc(50% - var(--space-2, 8px)); }
 }
-@media (max-width: 680px) {
+@container (max-width: 480px) {
   .account-hub-row { flex-direction: column; }
   .account-hub-row > button { flex-basis: auto; }
 }

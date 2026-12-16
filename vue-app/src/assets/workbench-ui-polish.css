@@ -312,6 +312,14 @@ html[data-product="leaibot"] .nav-item span:not(.ni):not(.arrow):not(.nav-badge)
   text-overflow: ellipsis;
 }
 
+html[data-product="leaibot"] .nav-group > .nav-item {
+  column-gap: 6px;
+}
+
+html[data-product="leaibot"] .nav-item .nav-menu-label {
+  flex-shrink: 0;
+}
+
 html[data-product="leaibot"] .nav-sub {
   margin-left: 24px;
 }

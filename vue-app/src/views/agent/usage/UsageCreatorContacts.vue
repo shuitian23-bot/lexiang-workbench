@@ -3,6 +3,8 @@ import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, 
 import DataTable from '@/components/content/DataTable.vue'
 import FeedbackState from '@/components/content/FeedbackState.vue'
 import FilterField from '@/components/content/FilterField.vue'
+import FilterLayout from '@/components/content/FilterLayout.vue'
+import FilterSelect from '@/components/content/FilterSelect.vue'
 import ListSurface from '@/components/content/ListSurface.vue'
 import Pagination from '@/components/content/Pagination.vue'
 import SectionHeader from '@/components/content/SectionHeader.vue'
@@ -146,6 +148,30 @@ onBeforeUnmount(deactivate)
 </script>
 
 <template>
+  <FilterLayout
+    v-if="records.length"
+    as="div"
+    class="standard-filter-controls"
+    aria-label="Badcase 筛选"
+    :live-values="{ pm: pmFilter, status: statusFilter }"
+    :defaults="{ pm: '', status: 'all' }"
+  >
+    <FilterField label="处理人" layout="placeholder" group data-filter-condition data-filter-keys="pm" data-filter-name="处理人">
+      <FilterSelect v-model="pmFilter" label="处理人">
+        <option value="">全部</option>
+        <option v-for="[id, name] in pmOptions" :key="id" :value="id">{{ name }}</option>
+      </FilterSelect>
+    </FilterField>
+    <FilterField label="处理状态" layout="placeholder" group data-filter-condition data-filter-keys="status" data-filter-name="处理状态">
+      <FilterSelect v-model="statusFilter" label="处理状态">
+        <option value="all">全部</option>
+        <option v-for="(label, status) in RESULT_CONTACT_STATUSES" :key="status" :value="status">{{ label }}</option>
+      </FilterSelect>
+    </FilterField>
+    <template #actions>
+      <button v-if="pmFilter || statusFilter !== 'all'" type="button" class="btn btn-secondary" @click="clearFilters">重置</button>
+    </template>
+  </FilterLayout>
   <ListSurface :aria-busy="loading">
     <template #toolbar>
       <SectionHeader
@@ -154,18 +180,6 @@ onBeforeUnmount(deactivate)
       >
         <template v-if="records.length" #meta>共 {{ filteredRecords.length }} 条</template>
         <template #actions>
-          <FilterField v-if="records.length" class="badcase-filter" label="按 PM 筛选" layout="placeholder">
-            <select v-model="pmFilter" aria-label="按 PM 筛选">
-              <option value="">全部 PM</option>
-              <option v-for="[id, name] in pmOptions" :key="id" :value="id">{{ name }}</option>
-            </select>
-          </FilterField>
-          <FilterField v-if="records.length" class="badcase-filter" label="按处理状态筛选" layout="placeholder">
-            <select v-model="statusFilter" aria-label="按处理状态筛选">
-              <option value="all">全部状态</option>
-              <option v-for="(label, status) in RESULT_CONTACT_STATUSES" :key="status" :value="status">{{ label }}</option>
-            </select>
-          </FilterField>
           <button type="button" class="btn btn-secondary" :disabled="loading" @click="refresh">刷新</button>
         </template>
       </SectionHeader>
@@ -212,7 +226,6 @@ onBeforeUnmount(deactivate)
 .contact-text { overflow-wrap: anywhere; }
 .badcase-skill { display: grid; justify-items: start; gap: var(--space-1, 4px); }
 .badcase-preview { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.badcase-filter { width: min(130px, 100%); }
 .badcase-details-button { border: 0; padding: var(--space-1, 4px); background: transparent; color: var(--color-primary); font: inherit; white-space: nowrap; cursor: pointer; }
 .badcase-details-button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 .contact-refresh-error { margin: 0; padding: var(--space-3) var(--space-4); color: var(--color-danger); font-size: var(--text-sm); }

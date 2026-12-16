@@ -24,6 +24,7 @@ const top = ref(0)
 const activeTarget = ref(null)
 const tooltipEl = ref(null)
 let showTimer = 0
+let pendingTarget = null
 
 const tooltipStyle = computed(() => ({
   left: `${left.value}px`,
@@ -37,14 +38,20 @@ function getTooltipTarget(event) {
 
 function scheduleShow(event) {
   const target = getTooltipTarget(event)
-  if (!target) return
+  if (!target || target === pendingTarget || target === activeTarget.value) return
   window.clearTimeout(showTimer)
+  pendingTarget = target
   showTimer = window.setTimeout(() => show(target), 80)
 }
 
+function canShow(target) {
+  return target.isConnected && target.getClientRects().length > 0
+}
+
 async function show(target) {
+  pendingTarget = null
   const content = target.getAttribute('data-tooltip')
-  if (!content) return
+  if (!content || !canShow(target)) return
   activeTarget.value = target
   text.value = content
   visible.value = true
@@ -54,9 +61,12 @@ async function show(target) {
 }
 
 function hide(event) {
-  const related = event.relatedTarget
-  if (activeTarget.value && related instanceof Node && activeTarget.value.contains(related)) return
+  const target = pendingTarget || activeTarget.value
+  if (target && event?.target instanceof Node && !target.contains(event.target)) return
+  const related = event?.relatedTarget
+  if (target && related instanceof Node && target.contains(related)) return
   window.clearTimeout(showTimer)
+  pendingTarget = null
   activeTarget.value = null
   visible.value = false
   positioned.value = false
@@ -66,6 +76,10 @@ function positionTooltip() {
   const target = activeTarget.value
   const tooltip = tooltipEl.value
   if (!target || !tooltip) return
+  if (!canShow(target)) {
+    hide()
+    return
+  }
 
   const gap = 8
   const viewportGap = 8
@@ -86,9 +100,19 @@ function positionTooltip() {
     ? targetRect.top - height - gap
     : targetRect.bottom + gap
 
-  if (nextTop < viewportGap) nextTop = targetRect.bottom + gap
-  if (nextTop + height > window.innerHeight - viewportGap) {
-    nextTop = Math.max(viewportGap, targetRect.top - height - gap)
+  if (preferredPlacement === 'right') {
+    nextLeft = targetRect.right + gap
+    if (nextLeft + width > window.innerWidth - viewportGap) nextLeft = targetRect.left - width - gap
+    nextLeft = Math.max(viewportGap, nextLeft)
+    nextTop = Math.max(viewportGap, Math.min(
+      targetRect.top + (targetRect.height - height) / 2,
+      window.innerHeight - height - viewportGap
+    ))
+  } else {
+    if (nextTop < viewportGap) nextTop = targetRect.bottom + gap
+    if (nextTop + height > window.innerHeight - viewportGap) {
+      nextTop = Math.max(viewportGap, targetRect.top - height - gap)
+    }
   }
 
   left.value = Math.round(nextLeft)
@@ -97,7 +121,7 @@ function positionTooltip() {
 }
 
 function handleKeydown(event) {
-  if (event.key === 'Escape') hide({ relatedTarget: null })
+  if (event.key === 'Escape') hide()
 }
 
 onMounted(() => {

@@ -169,13 +169,14 @@ test('the real route guard waits for identity before replacing a forbidden perso
   }
   const source = fs.readFileSync(new URL('../src/router/index.ts', import.meta.url), 'utf8')
     .replace(/^import[^\n]*\n/gm, '').replace(/export default router\s*;?/, '')
+    .replace(/\bimport\.meta\.env\.DEV\b/g, 'false')
   const code = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText
   const context = vm.createContext({
     isPocSandbox: false, isPocWorkbench: false, allowPocLogin: false, appBase: '/admin-vue/', normalAppBase: '/admin-vue/',
     aiInspectRoutes: [], ACTIVITY_POINTS_MENU: { children: {} }, canUseActivityPoints: () => true,
     useAppStore: () => ({ user: 'alice', permissions: [] }), useUsageDashboardAccess: () => access,
     createWebHistory: value => value,
-    createRouter: () => ({ beforeEach: value => { guard = value } }),
+    createRouter: () => ({ beforeEach: value => { guard = value }, afterEach() {} }),
     showWorkbenchToast() {}
   })
   vm.runInContext(code, context)

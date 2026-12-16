@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
-import { findAgreementCustomerOrder } from '@/services/customerOrders'
+import { findCustomerOrder } from '@/services/customerOrders'
 
 const route = useRoute()
-const order = computed(() => findAgreementCustomerOrder(route.params.poNo))
+const order = computed(() => findCustomerOrder(route.params.poNo))
 const money = new Intl.NumberFormat('zh-CN', { style: 'currency', currency: 'CNY' })
 const headline = computed(() => order.value?.contractStatus === '签署中' ? '等待签署合同' : order.value?.orderStatus)
 const progress = computed(() => {
@@ -159,7 +159,7 @@ const progress = computed(() => {
   margin: 0 0 var(--space-3, 12px);
   font-weight: 600;
 }
-.order-detail-panel h1 { font-size: var(--text-xl, 24px); }
+.order-detail-panel h1 { font-size: var(--text-lg, 18px); }
 .order-detail-panel h2 { font-size: var(--text-base, 14px); }
 .order-detail-summary h1 {
   margin-top: var(--space-4, 16px);

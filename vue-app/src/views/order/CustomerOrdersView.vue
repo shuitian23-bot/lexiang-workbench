@@ -41,8 +41,13 @@ const isTab = (value: unknown): value is CustomerOrderTab => CUSTOMER_ORDER_TABS
 const activeTab = ref<CustomerOrderTab>(normalizeCustomerOrderTab(route.query.tab) as CustomerOrderTab)
 
 const filtersForTab = (tab: CustomerOrderTab) => createCustomerOrderFilters(tab)
-const draftFilters = reactive<OrderFilters>(filtersForTab(activeTab.value))
-const appliedFilters = ref<OrderFilters>(filtersForTab(activeTab.value))
+function linkedOrderNo(value: unknown) {
+  const first = Array.isArray(value) ? value[0] : value
+  return typeof first === 'string' ? first.trim() : ''
+}
+const initialFilters = { ...filtersForTab(activeTab.value), number: linkedOrderNo(route.query.orderNo) }
+const draftFilters = reactive<OrderFilters>({ ...initialFilters })
+const appliedFilters = ref<OrderFilters>({ ...initialFilters })
 const result = computed(() => queryCustomerOrders({
   tab: activeTab.value,
   filters: appliedFilters.value,
@@ -74,7 +79,7 @@ const columns = computed(() => [
 const moneyFormatter = new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const statusTone = (status: string) => {
   if (['已完成', '生效中', '核销成功', '已签收', '已发货'].includes(status)) return 'success'
-  if (['订单异常', '下单失败', '未生成', '核销失败', '异常暂停', '已关闭'].includes(status)) return 'danger'
+  if (['订单异常', '下单失败', '未生成', '签署失败', '核销失败', '异常暂停', '已关闭'].includes(status)) return 'danger'
   if (status.includes('待') || status === '配送中' || status === '签署中' || status === '未处理') return 'warning'
   return 'neutral'
 }
@@ -89,6 +94,7 @@ function resetFilters() {
   Object.assign(draftFilters, defaults)
   appliedFilters.value = defaults
   currentPage.value = 1
+  if (route.query.orderNo !== undefined) router.replace({ query: { ...route.query, orderNo: undefined } })
 }
 
 function changeTab(key: string) {
@@ -98,18 +104,18 @@ function changeTab(key: string) {
   Object.assign(draftFilters, defaults)
   appliedFilters.value = defaults
   currentPage.value = 1
-  router.replace({ query: { ...route.query, tab: key === 'customer' ? undefined : key } })
+  router.replace({ query: { ...route.query, tab: key === 'customer' ? undefined : key, orderNo: undefined } })
 }
 
 function openDetails(order: CustomerOrder) {
-  const detailUrl = router.resolve({ name: 'sales.customerOrderDetail', params: { poNo: order.poNo } }).href
-  const popup = window.open(detailUrl, '_blank', 'popup=yes,width=1200,height=900,scrollbars=yes,resizable=yes')
+  const detail = { name: 'sales.customerOrderDetail', params: { poNo: order.poNo } }
+  const popup = window.open(router.resolve(detail).href, '_blank', 'popup=yes,width=1200,height=900,scrollbars=yes,resizable=yes')
   if (popup) {
     // Same-origin popup creation copies the scoped preview session before dropping opener access.
     popup.opener = null
     return
   }
-  showWorkbenchToast('浏览器已拦截订单详情弹窗，请允许弹窗后重试。')
+  router.push(detail)
 }
 
 function sendPaymentReminder(order: CustomerOrder) {
@@ -149,12 +155,12 @@ function proxyOrder() {
   router.push('/sales/agreement-members')
 }
 
-watch([() => route.meta.pageId, () => route.query.tab], ([pageId, value]) => {
+watch([() => route.meta.pageId, () => route.query.tab, () => route.query.orderNo], ([pageId, value, orderNo], previous) => {
   if (pageId !== PAGE_ID) return
   const next = normalizeCustomerOrderTab(value) as CustomerOrderTab
-  if (next !== activeTab.value) {
+  if (next !== activeTab.value || orderNo !== previous?.[2]) {
     activeTab.value = next
-    const defaults = filtersForTab(next)
+    const defaults = { ...filtersForTab(next), number: linkedOrderNo(orderNo) }
     Object.assign(draftFilters, defaults)
     appliedFilters.value = defaults
     currentPage.value = 1
@@ -174,7 +180,7 @@ onMounted(() => appStore.ensureStaticTab(PAGE_ID))
     </ContentPageHeader>
 
     <div class="customer-orders-workspace">
-      <form data-filter-layout class="sales-filter-grid standard-filter-controls standard-filter-surface" aria-label="客户订单查询" @submit.prevent="applyFilters">
+      <form data-filter-layout class="sales-filter-grid standard-filter-controls standard-filter-surface workbench-list-filter-grid" aria-label="客户订单查询" @submit.prevent="applyFilters">
         <FilterField layout="placeholder" label="编号查询" data-filter-condition>
           <input v-model="draftFilters.number" type="search" placeholder="采购单编号 / PO号" autocomplete="off" />
         </FilterField>
@@ -208,7 +214,7 @@ onMounted(() => appStore.ensureStaticTab(PAGE_ID))
           </FilterSelect>
         </FilterField>
         <FilterField layout="placeholder" label="名称查询" data-filter-condition>
-          <input v-model="draftFilters.name" type="search" placeholder="客户名称 / SI名称 / 渠道名称" autocomplete="off" />
+          <input v-model="draftFilters.name" type="search" placeholder="客户名称 / SI 名称 / 销售客户名称" autocomplete="off" />
         </FilterField>
         <FilterField layout="placeholder" label="核销时间" data-filter-condition data-filter-span="2" group class="sales-filter-grid__range">
           <span v-if="draftFilters.verificationStart || draftFilters.verificationEnd" class="sales-range-caption" aria-hidden="true">核销时间</span>
@@ -225,11 +231,13 @@ onMounted(() => appStore.ensureStaticTab(PAGE_ID))
           </div>
         </FilterField>
         <FilterField layout="placeholder" label="订单类型" data-filter-condition>
-          <FilterSelect v-model="draftFilters.orderType" label="订单类型" disabled>
+          <FilterSelect v-model="draftFilters.orderType" label="订单类型">
+            <option value="全部">全部</option>
             <option value="协议产品">协议产品</option>
+            <option value="普通产品">普通产品</option>
           </FilterSelect>
         </FilterField>
-        <div data-filter-actions class="sales-filter-actions">
+        <div data-filter-actions class="sales-filter-actions workbench-list-filter-actions workbench-list-filter-actions--row">
           <button class="btn btn-secondary" type="button" @click="resetFilters">重置</button>
           <button class="btn btn-primary" type="submit">查询</button>
         </div>
@@ -268,7 +276,7 @@ onMounted(() => appStore.ensureStaticTab(PAGE_ID))
 .customer-orders-workspace { display: grid; gap: var(--space-3, 12px); min-width: 0; }
 .sales-filter-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3, 12px); align-items: start; min-width: 0; }
 .sales-filter-grid__range { min-width: 0; }
-.sales-range-caption { color: var(--color-text-secondary); font-size: var(--text-xs, 12px); }
+.sales-range-caption { margin-bottom: var(--space-1, 4px); color: var(--color-text-secondary); }
 .sales-date-range { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: var(--space-2, 8px); align-items: center; min-width: 0; }
 .filter-date-control { position: relative; display: block; min-width: 0; }
 .filter-date-control input { width: 100%; }
@@ -290,7 +298,4 @@ onMounted(() => appStore.ensureStaticTab(PAGE_ID))
 .sales-row-actions button { flex: none; padding: 0; border: 0; background: transparent; color: var(--color-primary); font: inherit; white-space: nowrap; cursor: pointer; }
 .sales-row-actions button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 @container (min-width: 720px) { .sales-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sales-filter-grid__range { grid-column: span 2; } }
-@container workbench-content (min-width: 1040px) {
-  .sales-filter-grid[data-filter-layout] { --filter-layout-columns: 5; }
-}
 </style>

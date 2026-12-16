@@ -1,9 +1,9 @@
 <template>
   <div class="sidebar-header" @click="$emit('home')" title="返回首页">
     <div class="brand-lockup">
-      <img class="logo-full" src="/assets/logo-full.png" alt="联想乐享" />
+      <img class="logo-full" :src="logoFull" alt="Lenovo 联想" />
     </div>
-    <img class="logo-icon-img" src="/assets/logo-icon.png" alt="联想乐享" />
+    <img class="logo-icon-img" :src="logoIcon" alt="联想" />
     <button
       class="sidebar-collapse-btn"
       :class="{ 'is-collapsed': collapsed, 'is-expanded': !collapsed }"
@@ -22,6 +22,9 @@
 </template>
 
 <script setup>
+import logoFull from '@/assets/sidebar-logo-full.png'
+import logoIcon from '@/assets/sidebar-logo-icon.png'
+
 defineProps({
   collapsed: {
     type: Boolean,

@@ -9,7 +9,7 @@ import {
   getResultContact, updateResultContact, resultContactCategoryLabel, ResultContactError,
   RESULT_CONTACT_STATUSES,
   RESULT_CONTACT_ROOT_CAUSE_LIMIT, RESULT_CONTACT_RESOLUTION_LIMIT,
-  type ResultContactDetail, type ResultContactHandling, type ResultContactRecord
+  type ResultContactDetail, type ResultContactHandling, type ResultContactPriority, type ResultContactRecord
 } from '@/services/resultContacts'
 
 const props = defineProps<{ id: string }>()
@@ -22,9 +22,11 @@ const saving = ref(false)
 const saved = ref(false)
 const conflict = ref(false)
 const saveError = ref('')
-const handling = reactive<Omit<ResultContactHandling, 'expectedUpdatedAt'>>({
-  status: 'pending', rootCause: '', priority: '', resolution: ''
+const handling = reactive<Omit<ResultContactHandling, 'expectedUpdatedAt' | 'priority'>>({
+  status: 'pending', rootCause: '', resolution: ''
 })
+const prioritySelection = ref<ResultContactPriority>('')
+const manualPriorities = BADCASE_PRIORITY_ORDER.filter(priority => priority !== '')
 const dateTime = new Intl.DateTimeFormat('zh-CN', {
   timeZone: 'Asia/Shanghai', dateStyle: 'medium', timeStyle: 'medium'
 })
@@ -37,11 +39,17 @@ function formatTime(value: string | null | undefined) {
   return Number.isFinite(timestamp) ? dateTime.format(timestamp) : '未记录'
 }
 
+function priorityChange(detail: ResultContactDetail, selection: ResultContactPriority): ResultContactPriority | undefined {
+  if (selection === detail.priority) return undefined
+  // Choosing the system-suggested level returns the record to system grading.
+  return selection === detail.suggestedPriority ? '' : selection
+}
+
 function setRecord(detail: ResultContactDetail) {
   record.value = detail
   handling.status = detail.status
   handling.rootCause = detail.rootCause || ''
-  handling.priority = detail.priority || ''
+  prioritySelection.value = detail.priority
   handling.resolution = detail.resolution || ''
 }
 
@@ -74,7 +82,12 @@ async function save() {
   saved.value = false
   saveError.value = ''
   try {
-    const updated = await updateResultContact(props.id, { ...handling, expectedUpdatedAt: detail.updatedAt })
+    const priority = detail.canEditPriority ? priorityChange(detail, prioritySelection.value) : undefined
+    const updated = await updateResultContact(props.id, {
+      ...handling,
+      ...(priority !== undefined ? { priority } : {}),
+      expectedUpdatedAt: detail.updatedAt
+    })
     if (!active) return
     setRecord({ ...detail, ...updated })
     saved.value = true
@@ -155,38 +168,59 @@ onBeforeUnmount(() => close())
           </section>
           <section class="badcase-detail-section">
             <SectionHeader title="处理记录" :heading-level="3" :description="record.updatedAt ? `最近更新 ${formatTime(record.updatedAt)}` : undefined" />
-            <form v-if="record.canManage" class="badcase-handling" @submit.prevent="save" @input="saved = false">
+            <form class="badcase-handling" @submit.prevent="save" @input="saved = false">
               <div class="badcase-handling-fields">
-                <FilterField label="处理状态">
+                <FilterField v-if="record.canManage" label="处理状态">
                   <select v-model="handling.status" aria-label="处理状态" :disabled="saving || conflict">
                     <option v-for="(label, status) in RESULT_CONTACT_STATUSES" :key="status" :value="status">{{ label }}</option>
                   </select>
                 </FilterField>
-                <FilterField label="优先级">
-                  <select v-model="handling.priority" aria-label="优先级" :disabled="saving || conflict">
-                    <option v-for="priority in BADCASE_PRIORITY_ORDER" :key="priority" :value="priority">{{ getBadcaseUrgency(priority).label }}</option>
-                  </select>
+                <dl v-else class="badcase-detail-text">
+                  <div><dt>处理状态</dt><dd>{{ RESULT_CONTACT_STATUSES[record.status] }}</dd></div>
+                </dl>
+                <div class="badcase-urgency-field">
+                  <FilterField v-if="record.canManage && record.canEditPriority" label="紧急程度">
+                    <select v-model="prioritySelection" aria-label="紧急程度" aria-describedby="usage-badcase-urgency-facts" :disabled="saving || conflict">
+                      <option v-if="!record.priority" value="" disabled>{{ getBadcaseUrgency('').label }}</option>
+                      <option v-for="priority in manualPriorities" :key="priority" :value="priority">{{ getBadcaseUrgency(priority).label }}</option>
+                    </select>
+                  </FilterField>
+                  <span v-else class="badcase-urgency-label">紧急程度</span>
+                  <dl id="usage-badcase-urgency-facts" class="badcase-urgency-facts">
+                    <div>
+                      <dt>当前生效</dt>
+                      <dd><StatusTag :tone="getBadcaseUrgency(record.priority).tone">{{ getBadcaseUrgency(record.priority).label }}</StatusTag></dd>
+                    </div>
+                    <div>
+                      <dt>来源</dt>
+                      <dd>{{ record.prioritySource === 'system' ? '系统判断' : record.prioritySource === 'manual' ? '人工定级' : '未记录' }}</dd>
+                    </div>
+                    <div>
+                      <dt>系统建议</dt>
+                      <dd>{{ getBadcaseUrgency(record.suggestedPriority).label }}</dd>
+                    </div>
+                  </dl>
+                </div>
+              </div>
+              <template v-if="record.canManage">
+                <FilterField label="根因">
+                  <textarea v-model="handling.rootCause" aria-label="根因" rows="2" :maxlength="RESULT_CONTACT_ROOT_CAUSE_LIMIT" :disabled="saving || conflict"></textarea>
                 </FilterField>
-              </div>
-              <FilterField label="根因">
-                <textarea v-model="handling.rootCause" aria-label="根因" rows="2" :maxlength="RESULT_CONTACT_ROOT_CAUSE_LIMIT" :disabled="saving || conflict"></textarea>
-              </FilterField>
-              <FilterField label="处理结果">
-                <textarea v-model="handling.resolution" aria-label="处理结果" rows="3" :maxlength="RESULT_CONTACT_RESOLUTION_LIMIT" :disabled="saving || conflict"></textarea>
-              </FilterField>
-              <div class="badcase-handling-actions">
-                <p v-if="saveError" class="badcase-handling-error" role="alert">{{ saveError }}</p>
-                <p v-else-if="saved" role="status">处理记录已保存</p>
-                <button v-if="conflict" type="button" class="btn btn-primary" @click="load">重新读取</button>
-                <button v-else type="submit" class="btn btn-primary" :disabled="saving">{{ saving ? '保存中…' : '保存处理记录' }}</button>
-              </div>
+                <FilterField label="处理结果">
+                  <textarea v-model="handling.resolution" aria-label="处理结果" rows="3" :maxlength="RESULT_CONTACT_RESOLUTION_LIMIT" :disabled="saving || conflict"></textarea>
+                </FilterField>
+                <div class="badcase-handling-actions">
+                  <p v-if="saveError" class="badcase-handling-error" role="alert">{{ saveError }}</p>
+                  <p v-else-if="saved" role="status">处理记录已保存</p>
+                  <button v-if="conflict" type="button" class="btn btn-primary" @click="load">重新读取</button>
+                  <button v-else type="submit" class="btn btn-primary" :disabled="saving">{{ saving ? '保存中…' : '保存处理记录' }}</button>
+                </div>
+              </template>
+              <dl v-else class="badcase-detail-text">
+                <div><dt>根因</dt><dd>{{ record.rootCause || '未记录' }}</dd></div>
+                <div><dt>处理结果</dt><dd>{{ record.resolution || '未记录' }}</dd></div>
+              </dl>
             </form>
-            <dl v-else class="badcase-detail-text">
-              <div><dt>处理状态</dt><dd>{{ RESULT_CONTACT_STATUSES[record.status] }}</dd></div>
-              <div><dt>优先级</dt><dd><StatusTag :tone="getBadcaseUrgency(record.priority).tone">{{ getBadcaseUrgency(record.priority).label }}</StatusTag></dd></div>
-              <div><dt>根因</dt><dd>{{ record.rootCause || '未记录' }}</dd></div>
-              <div><dt>处理结果</dt><dd>{{ record.resolution || '未记录' }}</dd></div>
-            </dl>
           </section>
         </template>
       </div>
@@ -199,7 +233,7 @@ onBeforeUnmount(() => close())
   container-type: inline-size;
   box-sizing: border-box;
   width: min(760px, calc(100vw - 32px));
-  max-height: calc(100dvh - 48px);
+  max-height: calc(100dvh - 32px);
   margin: auto;
   padding: 0;
   overflow: auto;
@@ -219,14 +253,14 @@ onBeforeUnmount(() => close())
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4, 16px);
-  padding: var(--space-4, 16px) var(--space-5, 20px);
+  padding: var(--space-3, 12px) var(--space-6, 24px);
   border-bottom: 1px solid var(--color-border-subtle);
   background: var(--color-surface);
 }
-.badcase-detail-header h2 { margin: 0; font-size: var(--text-md, 16px); }
+.badcase-detail-header h2 { margin: 0; font-size: var(--text-lg, 18px); }
 .badcase-detail-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2, 8px); }
 .badcase-detail-body, .badcase-detail-section, .badcase-handling { display: grid; min-width: 0; gap: var(--space-4, 16px); }
-.badcase-detail-body { padding: var(--space-5, 20px); }
+.badcase-detail-body { padding: var(--space-5, 20px) var(--space-6, 24px); }
 .badcase-detail-section { padding-top: var(--space-4, 16px); border-top: 1px solid var(--color-border-subtle); }
 .badcase-detail-facts, .badcase-detail-text { display: grid; gap: var(--space-3, 12px); margin: 0; }
 .badcase-detail-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -234,6 +268,19 @@ onBeforeUnmount(() => close())
 .badcase-detail-facts dd, .badcase-detail-text dd { margin: var(--space-1, 4px) 0 0; overflow-wrap: anywhere; }
 .badcase-detail-text dd { white-space: pre-wrap; }
 .badcase-handling-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4, 16px); }
+.badcase-urgency-field { display: grid; min-width: 0; gap: var(--space-2, 8px); }
+.badcase-urgency-label { color: var(--color-text-secondary); font-weight: 500; }
+.badcase-urgency-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1, 4px) var(--space-3, 12px);
+  margin: 0;
+  font-size: var(--text-xs, 12px);
+}
+.badcase-urgency-facts div { display: flex; align-items: center; gap: var(--space-1, 4px); }
+.badcase-urgency-facts dt { color: var(--color-text-secondary); }
+.badcase-urgency-facts dd { margin: 0; }
 .badcase-handling textarea {
   box-sizing: border-box;
   width: 100%;
@@ -251,5 +298,8 @@ onBeforeUnmount(() => close())
 .badcase-handling-actions p { margin: 0 auto 0 0; }
 .badcase-handling-error { color: var(--color-danger); }
 @container (max-width: 719px) { .badcase-detail-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@container (max-width: 479px) { .badcase-detail-facts, .badcase-handling-fields { grid-template-columns: 1fr; } }
+@container (max-width: 479px) {
+  .badcase-detail-facts, .badcase-handling-fields { grid-template-columns: 1fr; }
+  .badcase-detail-body, .badcase-detail-header { padding-inline: var(--space-4, 16px); }
+}
 </style>

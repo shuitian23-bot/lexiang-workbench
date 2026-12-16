@@ -136,5 +136,7 @@ test('initial demo operations case counts as an urgent P1 without contacting the
   const result = summarizeBadcases(records)
   assert.equal(result.urgentOpen, 1)
   assert.equal(result.priorities.find(row => row.priority === 'p1').open, 1)
+  assert.equal(result.priorities.find(row => row.priority === 'p2').open, 3)
+  assert.equal(result.priorities.find(row => row.priority === '').total, 0)
   assert.equal(result.pmRows.find(group => group.id === 'pm:aigy2').highestOpenPriority, 'p1')
 })

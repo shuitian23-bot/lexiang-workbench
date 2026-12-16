@@ -121,6 +121,18 @@
                 <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h12a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H8l-4 3v-3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z"/><path d="M6.5 7.5h7M6.5 10h4"/></svg>
                 <span>联系创建者</span>
               </button>
+              <button
+                v-else
+                type="button"
+                class="ai-feedback-btn"
+                :class="{ active: feedbackState(feedbackKey(msg, idx)) === 'down' }"
+                title="没帮助"
+                aria-label="没帮助"
+                :aria-pressed="feedbackState(feedbackKey(msg, idx)) === 'down'"
+                @click="setFeedback(msg, idx, 'down')"
+              >
+                <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 11.7V3.5"/><path d="M16.5 11.2h-3V3.8h3a1 1 0 0 1 1 1v5.4a1 1 0 0 1-1 1Z"/><path d="M13.5 11 10 16.2c-.5.7-1.6.4-1.6-.5v-3H5.2a1.6 1.6 0 0 1-1.6-1.9l1-5.5a2 2 0 0 1 2-1.6h6.9"/></svg>
+              </button>
             </div>
             <time class="time ai-message-time" :datetime="messageTime(msg).datetime">
               {{ messageTime(msg).label }}
@@ -718,7 +730,7 @@ function renderMarkdownTable(lines, startIndex) {
   justify-content: space-between;
   gap: 12px;
   padding-bottom: var(--agent-message-space-10);
-  border-bottom: 1px solid rgba(31, 35, 41, .08);
+  border-bottom: 1px solid var(--color-border-subtle);
   border-top: 0;
   border-right: 0;
   border-left: 0;
@@ -752,7 +764,7 @@ function renderMarkdownTable(lines, startIndex) {
   width: 16px;
   height: 16px;
   flex: 0 0 auto;
-  border: 3px solid rgba(51, 112, 255, .18);
+  border: 3px solid var(--color-primary-border);
   border-top-color: var(--color-primary);
   border-radius: var(--radius-pill, 9999px);
 }
@@ -790,7 +802,7 @@ function renderMarkdownTable(lines, startIndex) {
   width: 16px;
   height: 16px;
   margin-top: var(--agent-message-space-1);
-  border: 2px solid rgba(31, 35, 41, .22);
+  border: 2px solid var(--color-text-disabled);
   border-radius: var(--radius-pill, 9999px);
   background: var(--color-surface);
 }

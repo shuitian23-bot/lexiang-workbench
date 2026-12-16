@@ -2789,8 +2789,8 @@ html[data-product="leaibot"] .sidebar:not(.collapsed) .sidebar-collapse-btn:hove
 
 html[data-product="leaibot"] .sidebar.collapsed .sidebar-header {
   min-height: 64px;
-  padding: 8px 0 8px 11px;
-  justify-content: flex-start;
+  padding: 8px 0;
+  justify-content: center;
   overflow: visible;
 }
 
@@ -2800,14 +2800,12 @@ html[data-product="leaibot"] .sidebar.collapsed {
 }
 
 html[data-product="leaibot"] .sidebar.collapsed .logo-icon-img {
-  width: 36px;
-  height: 36px;
-  padding: 6px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
   display: block;
-  border-color: var(--color-border-subtle);
-  border-radius: 16px;
-  background: var(--color-surface);
-  box-shadow: 0 8px 18px rgba(15, 23, 42, .10);
+  border: 0;
+  border-radius: 0;
 }
 
 html[data-product="leaibot"] .sidebar.collapsed .sidebar-collapse-btn {

@@ -38,7 +38,7 @@ function mount({ pathname = '/admin-vue/poc/workbench/portal/home', enabled = tr
   marker = false, session = new Map(), local = new Map(), serverUser = null } = {}) {
   const paths = runtimePaths('/admin-vue/', pathname)
   const requests = [], fullNavigations = [], notices = []
-  let guard, configuredRoutes
+  let guard, after, configuredRoutes
   const storage = map => ({ getItem: key => map.get(key) ?? null,
     setItem: (key, value) => map.set(key, String(value)), removeItem: key => map.delete(key) })
   const sessionStorage = storage(session), localStorage = storage(local)
@@ -62,7 +62,7 @@ function mount({ pathname = '/admin-vue/poc/workbench/portal/home', enabled = tr
     },
     syncThemeMode() {}, showWorkbenchToast: message => notices.push(message), aiInspectRoutes: [],
     createWebHistory: base => ({ base }),
-    createRouter: options => { configuredRoutes = options.routes; return { beforeEach: callback => { guard = callback } } },
+    createRouter: options => { configuredRoutes = options.routes; return { beforeEach: callback => { guard = callback }, afterEach: callback => { after = callback } } },
     async fetch(url, options = {}) {
       requests.push({ url, ...plain(options) })
       return { ok: Boolean(serverUser), status: serverUser ? 200 : 401,
@@ -78,6 +78,7 @@ function mount({ pathname = '/admin-vue/poc/workbench/portal/home', enabled = tr
     } else session.set('baseline-full-workbench-marker', 'admin-demo')
   }
   return { ...state, paths, requests, fullNavigations, notices, session, sessionStorage, local, routes: configuredRoutes,
+    after, guard, pageIdToPath: vm.runInContext('pageIdToPath', context),
     async visit(path = '/portal/home', pageId = 'portal.home', query = {}) {
       return guard({ path, fullPath: path, query, meta: { pageId } })
     } }
@@ -191,7 +192,7 @@ test('A valid full-workbench browser marker restores all administrator menus on 
   assert.equal(page.store.user, 'admin')
   assert.equal(page.store.role, '平台管理员')
   assert.deepEqual(plain(page.store.permissions), ['*'])
-  assert.deepEqual(Object.keys(page.store.filteredMenuTree), ['dashboard', 'geo', 'employee', 'lead', 'order', 'advertising', 'dataCenter', 'aiinspect', 'promotion', 'reviews', 'sales'])
+  assert.deepEqual(Object.keys(page.store.filteredMenuTree), ['dashboard', 'geo', 'employee', 'lead', 'productManagement', 'privateCustomization', 'order', 'advertising', 'dataCenter', 'aiinspect', 'promotion', 'reviews', 'sales'])
   assert.equal(page.requests.length, 0)
   assert.equal(page.paths.routerBase, '/admin-vue/poc/workbench/')
 })
@@ -258,4 +259,34 @@ test('Full-workbench logout clears only its demo marker and in-memory identity w
   assert.equal(page.session.get('normal-session-canary'), 'unchanged')
   assert.equal(page.local.get('preview_user'), 'ordinary-record-canary')
   assert.equal(page.requests.length, 0)
+})
+
+test('profile details keep their own tab URL only after navigation succeeds', () => {
+  const session = mount()
+  const pageId = 'lead.userProfileDetail'
+  const detail = session.routes.flatMap(route => route.children || []).find(route => route.meta?.pageId === pageId)
+  assert.equal(detail.meta.parentPageId, 'lead.userProfiles')
+  const to = { meta: detail.meta, fullPath: '/lead/user-profile-detail?lenovoId=demo-1' }
+  session.after(to, {}, undefined)
+  session.after({ ...to, fullPath: '/lead/user-profile-detail?lenovoId=demo-2' }, {}, Error('cancelled'))
+  assert.equal(session.pageIdToPath(pageId), to.fullPath)
+})
+
+test('profile, catalog and standalone preview links respect their own menu group', async () => {
+  const session = mount({ pathname: '/admin-vue/portal/home' })
+  session.store.user = 'operator'
+  const routes = session.routes.flatMap(route => route.children || [route]).filter(route =>
+    route.meta?.requiresLeadMenu || /^\/?ai-product\//.test(route.path))
+  assert.equal(routes.filter(r => r.meta.requiresLeadMenu).length, 3)
+  assert.equal(routes.filter(r => r.path.includes(':previewId')).length, 2)
+  assert.ok(routes.some(r => r.meta.group === 'privateCustomization'))
+  for (const route of routes) {
+    const path = '/' + route.path.replace(/^\//, '')
+    const to = { path, fullPath: path, query: {}, meta: route.meta }
+    session.store.visibleMenus = ['dashboard']
+    assert.equal((await session.guard(to)).path, '/portal/home', path)
+    session.store.visibleMenus = [route.meta.group]
+    assert.equal(await session.guard(to), true, path)
+  }
+  assert.equal(session.requests.length, 0)
 })

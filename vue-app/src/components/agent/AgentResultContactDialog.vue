@@ -7,69 +7,71 @@
           <button type="button" class="result-contact-close" aria-label="关闭" :disabled="sending" @click="close">×</button>
         </header>
 
-        <dl class="result-contact-details">
-          <div><dt>Skill 名称</dt><dd>{{ skillNames.join('、') || '未记录' }}</dd></div>
-          <div>
-            <dt>调用时间</dt>
-            <dd>
-              <time v-if="callTimeText" :datetime="callTimestamp || undefined">{{ callTimeText }}</time>
-              <template v-else>未记录</template>
-              <span v-if="callTimeText && usesResultTime" class="result-contact-context-note">（结果记录）</span>
-            </dd>
-          </div>
-          <div><dt>反馈人 IT Code</dt><dd>{{ reporterItCode || '—' }}</dd></div>
-          <template v-if="recipientReady && isDemoResultContacts">
-            <div><dt>创建者</dt><dd>{{ visibleCreatorNames.join('、') }}</dd></div>
-            <div><dt>管理员</dt><dd>{{ DEMO_RESULT_CONTACT_IDENTITIES.administrators.join('、') }}</dd></div>
-          </template>
-          <div v-else-if="recipientReady"><dt>收件人</dt><dd>{{ recipientLabel }}</dd></div>
-          <div v-if="record"><dt>反馈类型</dt><dd>{{ resultContactCategoryLabel(record.category) }}</dd></div>
-        </dl>
+        <div class="result-contact-body">
+          <dl class="result-contact-details">
+            <div><dt>Skill 名称</dt><dd>{{ skillNames.join('、') || '未记录' }}</dd></div>
+            <div>
+              <dt>调用时间</dt>
+              <dd>
+                <time v-if="callTimeText" :datetime="callTimestamp || undefined">{{ callTimeText }}</time>
+                <template v-else>未记录</template>
+                <span v-if="callTimeText && usesResultTime" class="result-contact-context-note">（结果记录）</span>
+              </dd>
+            </div>
+            <div><dt>反馈人 IT Code</dt><dd>{{ reporterItCode || '—' }}</dd></div>
+            <template v-if="recipientReady && isDemoResultContacts">
+              <div><dt>创建者</dt><dd>{{ visibleCreatorNames.join('、') }}</dd></div>
+              <div><dt>管理员</dt><dd>{{ DEMO_RESULT_CONTACT_IDENTITIES.administrators.join('、') }}</dd></div>
+            </template>
+            <div v-else-if="recipientReady"><dt>收件人</dt><dd>{{ recipientLabel }}</dd></div>
+            <div v-if="record"><dt>反馈类型</dt><dd>{{ resultContactCategoryLabel(record.category) }}</dd></div>
+          </dl>
 
-        <template v-if="record">
-          <p role="status">{{ isDemoResultContacts
-            ? '演示反馈已保存，可在使用数据看板的「Badcase 记录」查看。'
-            : '反馈已提交，已记录到使用数据看板。' }}</p>
-          <p class="result-contact-message">{{ record.message }}</p>
-          <p v-if="record.expectedOutcome" class="result-contact-message">
-            <b>期望结果</b> {{ record.expectedOutcome }}
-          </p>
-        </template>
-        <template v-else-if="recipientReady">
-          <p v-if="!creatorNames.length" class="result-contact-hint">暂未找到该结果的创建者，反馈将提交给工作台管理员。</p>
-          <div class="result-contact-field">
-            <label for="result-contact-category">反馈类型</label>
-            <select id="result-contact-category" ref="categoryInput" v-model="category" required :disabled="sending">
-              <option value="" disabled>请选择反馈类型</option>
-              <option v-for="(label, value) in RESULT_CONTACT_CATEGORIES" :key="value" :value="value">{{ label }}</option>
-            </select>
-          </div>
-          <div class="result-contact-field">
-            <label for="result-contact-message">反馈内容</label>
-            <textarea
-              id="result-contact-message" v-model="message" rows="3"
-              :maxlength="RESULT_CONTACT_MESSAGE_LIMIT" required :disabled="sending"
-              placeholder="请描述具体问题或建议"
-            ></textarea>
-          </div>
-          <div class="result-contact-field">
-            <label for="result-contact-expectation">期望结果（选填）</label>
-            <textarea
-              id="result-contact-expectation" v-model="expectedOutcome" rows="2"
-              :maxlength="RESULT_CONTACT_EXPECTED_OUTCOME_LIMIT" :disabled="sending"
-              placeholder="你希望补充或调整什么？"
-            ></textarea>
-          </div>
-          <label v-if="querySnapshot || responseSnapshot" class="result-contact-context">
-            <input v-model="includeContext" type="checkbox" :disabled="sending">
-            <span>{{ contextLabel }}</span>
-          </label>
-          <p class="result-contact-hint">{{ isDemoResultContacts
-            ? '演示反馈仅保存在当前浏览器，可在使用数据看板的「Badcase 记录」查看。'
-            : '反馈会同步给收件人，并记录在使用数据看板。' }}</p>
-        </template>
-        <p v-else-if="loading" role="status" class="result-contact-hint">正在查询收件人…</p>
-        <p v-if="error" role="alert" class="result-contact-error">{{ error }}</p>
+          <template v-if="record">
+            <p role="status">{{ isDemoResultContacts
+              ? '演示反馈已保存，可在使用数据看板的「Badcase 记录」查看。'
+              : '反馈已提交，已记录到使用数据看板。' }}</p>
+            <p class="result-contact-message">{{ record.message }}</p>
+            <p v-if="record.expectedOutcome" class="result-contact-message">
+              <b>期望结果</b> {{ record.expectedOutcome }}
+            </p>
+          </template>
+          <template v-else-if="recipientReady">
+            <p v-if="!creatorNames.length" class="result-contact-hint">暂未找到该结果的创建者，反馈将提交给工作台管理员。</p>
+            <div class="result-contact-field">
+              <label for="result-contact-category">反馈类型</label>
+              <select id="result-contact-category" ref="categoryInput" v-model="category" required :disabled="sending">
+                <option value="" disabled>请选择反馈类型</option>
+                <option v-for="(label, value) in RESULT_CONTACT_CATEGORIES" :key="value" :value="value">{{ label }}</option>
+              </select>
+            </div>
+            <div class="result-contact-field">
+              <label for="result-contact-message">反馈内容</label>
+              <textarea
+                id="result-contact-message" v-model="message" rows="3"
+                :maxlength="RESULT_CONTACT_MESSAGE_LIMIT" required :disabled="sending"
+                placeholder="请描述具体问题或建议"
+              ></textarea>
+            </div>
+            <div class="result-contact-field">
+              <label for="result-contact-expectation">期望结果（选填）</label>
+              <textarea
+                id="result-contact-expectation" v-model="expectedOutcome" rows="2"
+                :maxlength="RESULT_CONTACT_EXPECTED_OUTCOME_LIMIT" :disabled="sending"
+                placeholder="你希望补充或调整什么？"
+              ></textarea>
+            </div>
+            <label v-if="querySnapshot || responseSnapshot" class="result-contact-context">
+              <input v-model="includeContext" type="checkbox" :disabled="sending">
+              <span>{{ contextLabel }}</span>
+            </label>
+            <p class="result-contact-hint">{{ isDemoResultContacts
+              ? '演示反馈仅保存在当前浏览器，可在使用数据看板的「Badcase 记录」查看。'
+              : '反馈会同步给收件人，并记录在使用数据看板。' }}</p>
+          </template>
+          <p v-else-if="loading" role="status" class="result-contact-hint">正在查询收件人…</p>
+          <p v-if="error" role="alert" class="result-contact-error">{{ error }}</p>
+        </div>
 
         <footer class="result-contact-actions">
           <button type="button" class="btn btn-secondary" :disabled="sending" @click="close">{{ record || !recipientReady ? '关闭' : '取消' }}</button>
@@ -212,30 +214,34 @@ onBeforeUnmount(() => lookupController.abort())
 
 <style scoped>
 .result-contact-dialog {
+  --result-contact-gutter: var(--space-6, 24px);
+  box-sizing: border-box;
   width: min(480px, calc(100% - 32px));
-  max-height: calc(100% - 32px);
+  max-height: calc(100dvh - 32px);
   position: fixed;
   inset: 0;
   margin: auto;
-  padding: 20px;
-  overflow: auto;
+  padding: 0;
+  overflow: hidden;
   color: var(--color-text);
   background: var(--color-surface);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
 }
 
-.result-contact-dialog::backdrop { background: color-mix(in srgb, var(--color-text) 42%, transparent); }
-.result-contact-dialog form { display: grid; gap: 12px; }
-.result-contact-dialog h2 { margin: 0; font-size: var(--text-md, 16px); }
+.result-contact-dialog::backdrop { background: color-mix(in srgb, var(--color-text) 45%, transparent); }
+.result-contact-dialog form { display: flex; flex-direction: column; max-height: calc(100dvh - 32px); }
+.result-contact-body { display: grid; gap: var(--space-3, 12px); min-height: 0; padding: var(--space-5, 20px) var(--result-contact-gutter); overflow: auto; overscroll-behavior: contain; }
+.result-contact-dialog h2 { margin: 0; font-size: var(--text-lg, 18px); }
 .result-contact-dialog p { margin: 0; }
 .result-contact-header,
-.result-contact-actions { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
-.result-contact-actions { justify-content: flex-end; }
+.result-contact-actions { display: flex; flex: 0 0 auto; flex-wrap: wrap; align-items: center; gap: var(--space-2, 8px); justify-content: space-between; padding: var(--space-3, 12px) var(--result-contact-gutter); }
+.result-contact-header { border-bottom: 1px solid var(--color-border-subtle); }
+.result-contact-actions { justify-content: flex-end; border-top: 1px solid var(--color-border-subtle); }
 .result-contact-close {
-  width: 28px;
-  height: 28px;
+  width: 36px;
+  height: 36px;
   border: 0;
   border-radius: var(--radius-md);
   background: transparent;
@@ -265,6 +271,7 @@ onBeforeUnmount(() => lookupController.abort())
   font: inherit;
 }
 
+.result-contact-dialog select { min-height: 36px; }
 .result-contact-dialog textarea { resize: vertical; }
 
 .result-contact-dialog :is(button, select, textarea):focus-visible {
@@ -276,4 +283,8 @@ onBeforeUnmount(() => lookupController.abort())
 .result-contact-error { font-size: 12px; line-height: 1.5; }
 .result-contact-error { color: var(--color-danger); }
 .result-contact-message { white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 479px) {
+  .result-contact-dialog { --result-contact-gutter: var(--space-4, 16px); }
+  .result-contact-details div { grid-template-columns: auto minmax(0, 1fr); }
+}
 </style>

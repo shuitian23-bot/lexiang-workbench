@@ -4,6 +4,9 @@
       class="nav-item"
       :class="{ active }"
       :data-tip="groupLabel"
+      :aria-label="groupLabel"
+      :data-tooltip="showLabels && visibleGroupLabel !== groupLabel ? groupLabel : undefined"
+      data-tooltip-placement="right"
       role="button"
       tabindex="0"
       :aria-expanded="open ? 'true' : 'false'"
@@ -12,7 +15,7 @@
       @keydown.space.prevent="$emit('toggle', groupKey)"
     >
       <span class="ni" v-html="group.icon"></span>
-      <span>{{ groupLabel }}</span>
+      <span class="nav-menu-label">{{ visibleGroupLabel }}</span>
       <span class="arrow" :class="{ open }">
         <svg viewBox="0 0 24 24" fill="none">
           <path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -29,13 +32,16 @@
             :class="{ active: entry.pages.some(item => item.pageId === currentPageId) }"
             role="button"
             tabindex="0"
+            :aria-label="entry.section"
+            :data-tooltip="sidebarMenuTooltip(entry.section)"
+            data-tooltip-placement="right"
             :aria-expanded="openSections.has(entry.section) ? 'true' : 'false'"
             :aria-controls="`${groupKey}-section-${index}`"
             @click="toggleSection(entry.section)"
             @keydown.enter.prevent="toggleSection(entry.section)"
             @keydown.space.prevent="toggleSection(entry.section)"
           >
-            <span>{{ entry.section }}</span>
+            <span class="nav-menu-label">{{ sidebarMenuLabel(entry.section) }}</span>
             <span class="arrow" :class="{ open: openSections.has(entry.section) }">
               <svg viewBox="0 0 24 24" fill="none">
                 <path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -47,33 +53,71 @@
             :id="`${groupKey}-section-${index}`"
             class="nav-section-items"
           >
-            <div
-              v-for="{ page, pageId } in entry.pages"
-              :key="pageId"
-              class="nav-item"
-              :class="{ active: currentPageId === pageId }"
-              :aria-current="currentPageId === pageId ? 'page' : undefined"
-              role="button"
-              tabindex="0"
-              @click="$emit('navigate', page.path, pageId)"
-              @keydown.enter.prevent="$emit('navigate', page.path, pageId)"
-              @keydown.space.prevent="$emit('navigate', page.path, pageId)"
-            >
-              <span>{{ page.label }}</span>
-            </div>
+            <template v-for="(item, itemIndex) in entry.items" :key="item.key">
+              <template v-if="item.subsection">
+                <div
+                  class="nav-item nav-section-toggle"
+                  :class="{ active: item.pages.some(page => page.pageId === currentPageId) }"
+                  role="button"
+                  tabindex="0"
+                  :aria-label="item.subsection"
+                  :data-tooltip="sidebarMenuTooltip(item.subsection)"
+                  data-tooltip-placement="right"
+                  :aria-expanded="openSections.has(item.key) ? 'true' : 'false'"
+                  :aria-controls="`${groupKey}-section-${index}-${itemIndex}`"
+                  @click="toggleSection(item.key)"
+                  @keydown.enter.prevent="toggleSection(item.key)"
+                  @keydown.space.prevent="toggleSection(item.key)"
+                >
+                  <span class="nav-menu-label">{{ sidebarMenuLabel(item.subsection) }}</span>
+                  <span class="arrow" :class="{ open: openSections.has(item.key) }">
+                    <svg viewBox="0 0 24 24" fill="none">
+                      <path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                  </span>
+                </div>
+                <div v-if="openSections.has(item.key)" :id="`${groupKey}-section-${index}-${itemIndex}`" class="nav-section-items">
+                  <SidebarNavChild
+                    v-for="{ page, pageId } in item.pages"
+                    :key="pageId"
+                    :page="page"
+                    :page-id="pageId"
+                    :current-page-id="currentPageId"
+                    @navigate="emitNavigate"
+                  />
+                </div>
+              </template>
+              <SidebarNavChild
+                v-else
+                :page="item.page"
+                :page-id="item.pageId"
+                :current-page-id="currentPageId"
+                @navigate="emitNavigate"
+              />
+            </template>
           </div>
         </template>
+        <SidebarNavChild
+          v-else-if="entry.page.externalUrl"
+          :page="entry.page"
+          :page-id="entry.pageId"
+          :current-page-id="currentPageId"
+          @navigate="emitNavigate"
+        />
         <div
           v-else
           class="nav-item"
           :class="{ active: currentPageId === entry.pageId }"
           role="button"
           tabindex="0"
+          :aria-label="entry.page.label"
+          :data-tooltip="sidebarMenuTooltip(entry.page.label)"
+          data-tooltip-placement="right"
           @click="$emit('navigate', entry.page.path, entry.pageId)"
           @keydown.enter.prevent="$emit('navigate', entry.page.path, entry.pageId)"
           @keydown.space.prevent="$emit('navigate', entry.page.path, entry.pageId)"
         >
-          <span>{{ entry.page.label }}</span>
+          <span class="nav-menu-label">{{ sidebarMenuLabel(entry.page.label) }}</span>
         </div>
       </template>
     </div>
@@ -81,7 +125,9 @@
 </template>
 
 <script setup>
+import SidebarNavChild from './SidebarNavChild.vue'
 import { computed, ref, watch } from 'vue'
+import { sidebarMenuLabel, sidebarMenuTooltip } from './sidebarMenuLabels'
 
 const props = defineProps({
   group: {
@@ -103,12 +149,22 @@ const props = defineProps({
   open: {
     type: Boolean,
     default: false
+  },
+  showLabels: {
+    type: Boolean,
+    default: true
   }
 })
 
-defineEmits(['toggle', 'navigate'])
+const emit = defineEmits(['toggle', 'navigate'])
+const emitNavigate = (path, pageId) => emit('navigate', path, pageId)
 
 const groupLabel = computed(() => props.group.displayLabel || props.group.label)
+const visibleGroupLabel = computed(() => sidebarMenuLabel(groupLabel.value))
+
+function subsectionKey(section, subsection) {
+  return `${section}/${subsection}`
+}
 
 const navigationEntries = computed(() => {
   const entries = []
@@ -119,11 +175,24 @@ const navigationEntries = computed(() => {
       continue
     }
     if (!sections.has(page.section)) {
-      const section = { key: `section:${page.section}`, section: page.section, pages: [] }
+      const section = { key: `section:${page.section}`, section: page.section, pages: [], items: [], subsections: new Map() }
       sections.set(page.section, section)
       entries.push(section)
     }
-    sections.get(page.section).pages.push({ pageId, page })
+    const section = sections.get(page.section)
+    const item = { key: pageId, pageId, page }
+    section.pages.push(item)
+    if (!page.subsection) {
+      section.items.push(item)
+      continue
+    }
+    const key = subsectionKey(page.section, page.subsection)
+    if (!section.subsections.has(key)) {
+      const subsection = { key, subsection: page.subsection, pages: [] }
+      section.subsections.set(key, subsection)
+      section.items.push(subsection)
+    }
+    section.subsections.get(key).pages.push(item)
   }
   return entries
 })
@@ -131,7 +200,9 @@ const navigationEntries = computed(() => {
 const openSections = ref(new Set())
 watch(() => [props.currentPageId, props.group], () => {
   const section = props.group.children?.[props.currentPageId]?.section
-  if (section) openSections.value = new Set([...openSections.value, section])
+  if (!section) return
+  const subsection = props.group.children[props.currentPageId].subsection
+  openSections.value = new Set([...openSections.value, section, ...(subsection ? [subsectionKey(section, subsection)] : [])])
 }, { immediate: true })
 
 function toggleSection(section) {
@@ -143,6 +214,8 @@ function toggleSection(section) {
 </script>
 
 <style scoped>
+.ni :deep(img) { width: 100%; height: 100%; }
+.nav-sub.open { max-height: none; }
 .nav-section-items {
   margin-left: var(--space-3, 12px);
 }
