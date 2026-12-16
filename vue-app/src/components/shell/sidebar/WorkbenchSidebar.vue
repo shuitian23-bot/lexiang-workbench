@@ -127,6 +127,7 @@ import { storeToRefs } from 'pinia'
 import { useAppStore, MENU_TREE } from '@/stores/app'
 import { STORAGE_KEYS } from '@/constants/storageKeys'
 import { pocLogServerRecords } from '@/data/pocLogServerRecords'
+import { allowPocSimulation, isPocWorkbench } from '@/config/runtimeMode'
 import { loadPocReleaseLedger } from '@/services/pocReleaseLedger'
 import SidebarHeader from '@/components/sidebar/SidebarHeader.vue'
 import SidebarNavGroup from '@/components/sidebar/SidebarNavGroup.vue'
@@ -158,6 +159,15 @@ const pocLogVisible = ref(false)
 const pocReleaseLedger = ref({ records: {} })
 
 const basePocLogRecords = [
+  ...(allowPocSimulation && isPocWorkbench ? [{
+    time: '2026-12-16',
+    releaseKey: 'marketing-expert-v5-poc-20261216',
+    title: '营销专家支持方案审批、投放跟踪和活动复盘',
+    changePoint: '在侧栏或全屏助手选择营销专家，查看客群数据、生成方案并追问。审批后可从未完任务找回原方案，修改后重新送审或确认启动。',
+    detail: '学生寒促示例支持初审、终审、首批试投、确认放量和复盘归档。仅在演示工作台模拟执行，不发送消息或发券。',
+    deployTargets: [],
+    status: '各环境发布情况见发布记录'
+  }] : []),
   {
     time: '2026-12-01',
     releaseKey: 'workbench-assistant-result-contact-20261201',
