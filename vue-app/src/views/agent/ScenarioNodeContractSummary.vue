@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { getScenarioNodeContract, getScenarioNodeInputs } from '../../domain/scenarioNodeContracts.js'
+import { getScenarioNodeNumbers } from '../../domain/scenarioGraphPresentation.js'
 import type { ScenarioPinnedStep } from '../../stores/scenarioSkillPackages'
 
 const props = defineProps<{ steps: ScenarioPinnedStep[] }>()
 
+const nodeNumbers = computed(() => getScenarioNodeNumbers(props.steps))
 const nodeContracts = computed(() => props.steps.map(step => ({
   step,
   contract: getScenarioNodeContract(step),
@@ -17,7 +19,7 @@ const nodeContracts = computed(() => props.steps.map(step => ({
     <h3>节点执行约定</h3>
     <p v-if="!nodeContracts.length" class="node-contract-empty">暂无节点执行约定。</p>
     <details
-      v-for="({ step, contract, inputs }, index) in nodeContracts"
+      v-for="{ step, contract, inputs } in nodeContracts"
       :key="step.id"
       class="node-contract"
       :data-contract-node="step.id"
@@ -25,7 +27,7 @@ const nodeContracts = computed(() => props.steps.map(step => ({
     >
       <summary class="node-contract-heading">
         <span class="node-contract-chevron" aria-hidden="true">›</span>
-        <span class="node-contract-index">节点 {{ index + 1 }}</span>
+        <span class="node-contract-index">节点 {{ nodeNumbers[step.id] }}</span>
         <strong>{{ step.name?.trim() || '未命名节点' }}</strong>
       </summary>
 

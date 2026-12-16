@@ -1,11 +1,11 @@
 /**
  * @typedef {'daily'|'sample'} UsageAccessSource
- * @typedef {'overview'|'rankings'|'skills'|'creators'} UsageAccessView
+ * @typedef {'overview'|'rankings'|'skills'|'creators'|'contacts'} UsageAccessView
  * @typedef {{ verified: boolean, userId: string|null, permissions: readonly string[] }} UsageAccessIdentity
  * @typedef {{ creatorId: string, skillId: string }} UsageCreatorEvidence
  * @typedef {{ source: UsageAccessSource, creatorId: string }} UsageAccessPreview
  * @typedef {{ id?: string, skillId?: string, creatorId?: string, date?: string }} UsageAccessRow
- * @typedef {{ scope: 'admin'|'person'|'none', currentCreatorITCode: string|null, ownedSkillIds: readonly string[], allowedSource: 'all'|UsageAccessSource, canEnter: boolean, canPreview: boolean, isPreview: boolean, reason: null|'identity-unverified'|'creator-unknown'|'not-creator'|'invalid-preview' }} UsageDashboardAccess
+ * @typedef {{ scope: 'admin'|'person'|'none', currentCreatorITCode: string|null, ownedSkillIds: readonly string[], allowedSource: 'all'|UsageAccessSource, canEnter: boolean, canPreview: boolean, canViewContacts: boolean, isPreview: boolean, reason: null|'identity-unverified'|'creator-unknown'|'not-creator'|'invalid-preview' }} UsageDashboardAccess
  */
 
 /** Match canonical account IDs only; never infer an IT Code from a display name or email. @param {unknown} value */
@@ -16,38 +16,42 @@ function accountId(value) {
 
 /** @param {Partial<UsageDashboardAccess>} [values] @returns {UsageDashboardAccess} */
 function access(values = {}) {
-  return Object.freeze({ scope: 'none', currentCreatorITCode: null, ownedSkillIds: Object.freeze([]), allowedSource: 'daily', canEnter: false, canPreview: false, isPreview: false, reason: 'identity-unverified', ...values })
+  return Object.freeze({ scope: 'none', currentCreatorITCode: null, ownedSkillIds: Object.freeze([]), allowedSource: 'daily', canEnter: false, canPreview: false, canViewContacts: false, isPreview: false, reason: 'identity-unverified', ...values })
 }
 
 /**
  * Ownership evidence may prove that someone created a Skill, never that an
  * unlisted person did not. Only a verified wildcard permission grants admin.
  * Preview is an in-memory reduction of that original administrator scope.
- * @param {{ identity?: UsageAccessIdentity, creatorEvidence?: readonly UsageCreatorEvidence[], sampleEvidence?: readonly UsageCreatorEvidence[], catalogComplete?: boolean, preview?: UsageAccessPreview|null }} [options]
+ * @param {{ identity?: UsageAccessIdentity, creatorEvidence?: readonly UsageCreatorEvidence[], sampleEvidence?: readonly UsageCreatorEvidence[], catalogComplete?: boolean, preview?: UsageAccessPreview|null, enableContactRecords?: boolean }} [options]
  * @returns {UsageDashboardAccess}
  */
-export function resolveUsageDashboardAccess({ identity, creatorEvidence = [], sampleEvidence = [], catalogComplete = false, preview = null } = {}) {
+export function resolveUsageDashboardAccess({ identity, creatorEvidence = [], sampleEvidence = [], catalogComplete = false, preview = null, enableContactRecords = true } = {}) {
   if (!identity?.verified || typeof identity.userId !== 'string' || !identity.userId.trim()) return access()
   const administrator = Array.isArray(identity.permissions) && identity.permissions.includes('*')
-  if (administrator && !preview) return access({ scope: 'admin', allowedSource: 'all', canEnter: true, canPreview: true, reason: null })
   const isPreview = administrator && preview != null
+  // The contact endpoint scopes records to recipients on the server. Historical
+  // ownership evidence can omit a creator who is already receiving contacts.
+  const canViewContacts = enableContactRecords && !isPreview
+  if (administrator && !preview) return access({ scope: 'admin', allowedSource: 'all', canEnter: true, canPreview: true, canViewContacts, reason: null })
   const source = isPreview ? preview.source : 'daily'
   const id = accountId(isPreview ? preview.creatorId : identity.userId)
   const evidence = source === 'sample' && isPreview ? sampleEvidence : creatorEvidence
   const own = id && (source === 'daily' || source === 'sample') ? evidence.filter(row => accountId(row.creatorId) === id) : []
   if (!own.length) return access({
-    canPreview: administrator, isPreview,
+    canPreview: administrator, canViewContacts, isPreview,
     reason: isPreview ? 'invalid-preview' : catalogComplete ? 'not-creator' : 'creator-unknown'
   })
   return access({
     scope: 'person', currentCreatorITCode: id,
     ownedSkillIds: Object.freeze([...new Set(own.map(row => row.skillId).filter(id => typeof id === 'string' && !!id.trim()))].sort()),
-    allowedSource: source, canEnter: true, canPreview: administrator, isPreview, reason: null
+    allowedSource: source, canEnter: true, canPreview: administrator, canViewContacts, isPreview, reason: null
   })
 }
 
 /** @param {UsageDashboardAccess} policy @param {unknown} view */
 export function canViewUsageDashboard(policy, view) {
+  if (view === 'contacts') return policy.canViewContacts
   if (!policy.canEnter || !['overview', 'rankings', 'skills', 'creators'].includes(String(view))) return false
   return policy.scope === 'admin' || (policy.scope === 'person' && (view === 'rankings' || view === 'creators'))
 }
@@ -93,6 +97,8 @@ export function canExportUsageRows(policy, rows, dimension, source = 'daily') {
 /** @param {UsageDashboardAccess} policy @param {{view?:unknown,creatorId?:unknown,skillId?:unknown,source?:unknown}} [request] */
 export function usageDashboardRouteAllowed(policy, request = {}) {
   const view = request.view ?? 'overview'
+  if (view === 'contacts') return canViewUsageDashboard(policy, view)
+    && request.source == null && request.creatorId == null && request.skillId == null
   const source = request.source ?? (policy.allowedSource === 'sample' ? 'sample' : 'daily')
   if (!canViewUsageDashboard(policy, view) || !sourceAllowed(policy, source)) return false
   if (request.creatorId != null && !canViewUsageDetail(policy, 'creators', request.creatorId, /** @type {UsageAccessSource} */ (source))) return false

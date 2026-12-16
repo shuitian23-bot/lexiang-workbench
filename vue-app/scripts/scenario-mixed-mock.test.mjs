@@ -16,7 +16,7 @@ const actor = scenarioPmActor('creator', catalog)
 
 function fixture(selected = catalog.slice(0, 2)) {
   const steps = selected.map((skill, index) => createPinnedScenarioStep(skill, { id: `n${index}`, predecessorId: index ? `n${index - 1}` : null, task: `使用 ${skill.name} 完成本节点任务。`, expectedOutput: '' }))
-  const draft = { id: 'mixed-feedback', name: '反馈数据测试', description: '按顺序运行节点并核对输出反馈。', targetAudience: '运营人员', ownerId: actor.id, steps }
+  const draft = { id: 'mixed-feedback', name: '反馈数据测试', description: '按顺序运行节点并核对输出反馈。', englishName: 'test-scenario-package', targetAudience: '运营人员', ownerId: actor.id, steps }
   const request = { ...createScenarioSimulationRequest(draft), mockDataMode: 'mixed-feedback' }
   return { draft, request }
 }

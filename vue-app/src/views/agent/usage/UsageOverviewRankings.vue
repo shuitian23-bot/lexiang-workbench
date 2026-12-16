@@ -45,19 +45,19 @@ const rankings = computed(() => {
 .usage-rank-toolbar p { margin: 0; color: var(--color-text-secondary); font-size: var(--text-xs, 12px); }
 .usage-rank-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4, 16px); min-width: 0; }
 .usage-rank-surface { display: grid; align-content: start; gap: var(--space-4, 16px); min-width: 0; padding: var(--space-4, 16px); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-lg); background: var(--color-surface); }
-.usage-rank-list { display: grid; gap: var(--space-3, 12px); padding: 0; margin: 0; list-style: none; }
+.usage-rank-list { display: grid; gap: var(--space-2, 8px); padding: 0; margin: 0; list-style: none; }
 .usage-rank-row { display: flex; align-items: center; gap: var(--space-2, 8px); width: 100%; min-width: 0; padding: var(--space-1, 4px) 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--color-text); font: inherit; text-align: left; cursor: pointer; }
 .usage-rank-row:hover { background: var(--color-bg-subtle); }
 .usage-rank-row.is-readonly { cursor: default; }
 .usage-rank-row.is-readonly:hover { background: transparent; }
-.usage-rank-position { flex: none; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
-.usage-rank-main { display: grid; flex: 1; gap: var(--space-2, 8px); min-width: 0; }
+.usage-rank-position { flex: 0 0 var(--space-6, 24px); text-align: center; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+.usage-rank-main { display: grid; flex: 1; gap: var(--space-1, 4px); min-width: 0; }
 .usage-rank-identity { display: flex; align-items: baseline; gap: var(--space-1, 4px); min-width: 0; }
 .usage-rank-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .usage-rank-creator { flex: none; color: var(--color-text-secondary); font-size: var(--text-xs, 12px); white-space: nowrap; }
-.usage-rank-track { display: block; height: var(--space-1, 4px); overflow: hidden; border-radius: var(--radius-pill, 9999px); background: var(--color-primary-subtle); }
+.usage-rank-track { display: block; height: var(--space-2, 8px); overflow: hidden; border-radius: var(--radius-pill, 9999px); background: var(--color-primary-subtle); }
 .usage-rank-track i { display: block; height: 100%; border-radius: inherit; background: var(--chart-1, var(--color-primary)); }
-.usage-rank-row strong { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; }
+.usage-rank-row strong { flex: 0 0 var(--usage-rank-value-width, 72px); text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
 .usage-rank-row small { color: var(--color-text-secondary); font-size: var(--text-xs, 12px); font-weight: 400; }
 .usage-rank-volume { display: block; }
 .usage-rank-row:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }

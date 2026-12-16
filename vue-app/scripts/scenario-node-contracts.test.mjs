@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { createPinnedScenarioStep, rebuildDraftFromCatalog, publishScenarioPackage, submitScenarioPackage } from '../src/domain/scenarioSkillPackages.js'
 import { getScenarioNodeContract, getScenarioNodeInputs } from '../src/domain/scenarioNodeContracts.js'
 import { runScenarioSimulation } from '../src/domain/scenarioPackageTesting.js'
@@ -7,7 +8,7 @@ import { scenarioPmActor } from './helpers/scenarioActors.mjs'
 
 const skill = (id, menu = id) => ({ id, name: id, menu, version: 'v1', online: 'v1', status: 'published', onlineStatus: 'published', description: `处理${id}任务`, inputDescription: `${id}输入`, outputDescription: `${id}结果`, permissions: { menu: [`menu:${menu}`], skill: [`skill:${id}`], data: [`data:${id}`], action: [`action:${id}`] } })
 const catalog = [skill('a'), skill('b')]
-const draft = steps => ({ id: 'contract-package', name: '经营管理', description: '串联查询分析', targetAudience: '运营', ownerId: 'pm-owner', steps })
+const draft = steps => ({ id: 'contract-package', name: '经营管理', description: '串联查询分析', englishName: 'test-scenario-package', targetAudience: '运营', ownerId: 'pm-owner', steps })
 
 function withTrial(draft, skills, actor) {
   const testRequest = {
@@ -21,16 +22,16 @@ function withTrial(draft, skills, actor) {
   return { ...draft, testRequest, testReport: runScenarioSimulation(draft, skills, testRequest, actor, '2026-09-09T00:00:00Z') }
 }
 
-test('new nodes receive task and input/output from published catalog', () => {
+test('new nodes require an explicit task while published input/output remain reference values', () => {
   const step = createPinnedScenarioStep(catalog[0])
-  assert.equal(step.task, '处理a任务')
+  assert.equal(step.task, '')
   assert.equal(step.inputDescription, 'a输入')
   assert.equal(step.expectedOutput, 'a结果')
   assert.equal(step.fixedRequirements, '')
 })
 
 test('overrides including explicit empty strings survive catalog rebuild and publication', () => {
-  const steps = [createPinnedScenarioStep(catalog[0], { predecessorId: null, task: '当前场景任务', fixedRequirements: '只汇总有依据的结果', expectedOutput: '' }), createPinnedScenarioStep(catalog[1], { predecessorId: 'a' })]
+  const steps = [createPinnedScenarioStep(catalog[0], { predecessorId: null, task: '当前场景任务', fixedRequirements: '只汇总有依据的结果', expectedOutput: '' }), createPinnedScenarioStep(catalog[1], { predecessorId: 'a', task: '处理b当前业务对象' })]
   const current = catalog.map(s => ({ ...s, description: '后来的说明', outputDescription: '后来的结果' }))
   const rebuilt = rebuildDraftFromCatalog(draft(steps), current)
   const owner = scenarioPmActor('pm-owner', current)
@@ -130,12 +131,12 @@ test('dangling references stop at known ancestors and missing targets expose no 
   assert.deepEqual(getScenarioNodeInputs(steps, 'missing'), [])
 })
 
-test('legacy task fallback uses available identity and does not overwrite the source record', () => {
+test('legacy missing task remains blank and does not overwrite the source record', () => {
   const record = { id: 'a', name: '客户查询', skillId: 'customer-query' }
   const before = structuredClone(record)
-  assert.match(getScenarioNodeContract(record).task, /客户查询/)
-  assert.match(getScenarioNodeContract({ id: 'a', skillId: 'customer-query' }).task, /customer-query/)
-  assert.ok(getScenarioNodeContract({ id: 'a' }).task.trim())
+  assert.equal(getScenarioNodeContract(record).task, '')
+  assert.equal(getScenarioNodeContract({ id: 'a', skillId: 'customer-query' }).task, '')
+  assert.equal(getScenarioNodeContract({ id: 'a' }).task, '')
   assert.equal(getScenarioNodeContract(record).fixedRequirements, '')
   assert.equal(getScenarioNodeContract(record).expectedOutput, '')
   assert.deepEqual(record, before)
@@ -181,7 +182,7 @@ test('input descriptions are fresh snapshots rather than mutable aliases of node
 
 test('catalog defaults apply only to their published version and never borrow editing input or output', async () => {
   const { createServer } = await import('vite')
-  const server = await createServer({ root: new URL('..', import.meta.url).pathname, logLevel: 'silent', server: { middlewareMode: true } })
+  const server = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), logLevel: 'silent', server: { middlewareMode: true } })
   try {
     const { createSelectableScenarioSkills } = await server.ssrLoadModule('/src/stores/scenarioSkillPackages.ts')
     const item = {

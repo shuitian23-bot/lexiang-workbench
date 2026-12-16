@@ -13,6 +13,7 @@ const AppLayout = () => import('@/components/AppLayout.vue')
 // 页面组件（懒加载，首屏不打包进去）
 const PortalHome      = () => import('@/views/PortalHomeView.vue')
 const CustomerOrders = () => import('@/views/order/CustomerOrdersView.vue')
+const CustomerOrderDetail = () => import('@/views/order/CustomerOrderDetailView.vue')
 const AgreementProductRelations = () => import('@/views/order/AgreementProductRelationsView.vue')
 const AgreementProducts = () => import('@/views/order/AgreementProductsView.vue')
 const AgreementMembers = () => import('@/views/order/AgreementMembersView.vue')
@@ -90,6 +91,12 @@ const routes: RouteRecordRaw[] = [
     meta: { public: true }
   },
   {
+    path: '/sales/customer-orders/:poNo/detail',
+    name: 'sales.customerOrderDetail',
+    component: CustomerOrderDetail,
+    meta: { group: 'sales' }
+  },
+  {
     path: '/',
     component: AppLayout,
     // 所有业务路由都需要登录（在 beforeEach 中统一拦截）
@@ -134,6 +141,8 @@ const routes: RouteRecordRaw[] = [
 
       // 营销中心 / 广告管理
       { path: 'advertising/product-videos', component: ProductVideoConfig, meta: { pageId: 'advertising.productVideo', group: 'advertising' } },
+
+      { path: 'data-center/channel-codes', component: () => import('@/views/data-center/ChannelCodesView.vue'), meta: { pageId: 'dataCenter.channelCodes', group: 'dataCenter' } },
 
       ...aiInspectRoutes,
 
@@ -203,7 +212,11 @@ const router = createRouter({
 async function guardUsageDashboard(query: Record<string, unknown>) {
   const access = useUsageDashboardAccess()
   await access.ensureLoaded()
+  if (query.view === 'contacts' && access.routeAllowed(query)) return true
   if (!access.canEnter.value) {
+    if (query.view == null && access.routeAllowed({ view: 'contacts' })) {
+      return { path: '/agent/usage-dashboard', query: { view: 'contacts' }, replace: true }
+    }
     showWorkbenchToast('当前账号没有已确认的数据看板访问资格。')
     return { path: '/portal/home' }
   }
@@ -235,6 +248,14 @@ router.beforeEach(async (to) => {
   }
   const appStore = useAppStore()
 
+  if (import.meta.env.DEV &&
+      ['127.0.0.1', 'localhost'].includes(window.location.hostname) &&
+      ['/pipeline/annotate', '/hidden/pipeline/task', '/hidden/pipeline/monitor'].includes(to.path) &&
+      to.query.localQueryPreview === '1') {
+    appStore.usePreviewSession('Query 预览')
+    return true
+  }
+
   if (to.path === '/login' || to.path === '/adfs-login') {
     if (appStore.user) return '/portal/home'
     return true
@@ -252,6 +273,10 @@ router.beforeEach(async (to) => {
     if (!appStore.user) {
       return { path: '/login', query: { redirect: to.fullPath } }
     }
+  }
+  if (to.meta.pageId === 'dataCenter.channelCodes' && !appStore.visibleMenus.includes('dataCenter')) {
+    showWorkbenchToast('当前账号没有渠道监测码管理权限。')
+    return { path: '/portal/home' }
   }
   if (Object.prototype.hasOwnProperty.call(ACTIVITY_POINTS_MENU.children, String(to.meta.pageId)) && !canUseActivityPoints(appStore.user, appStore.role, appStore.permissions)) {
     showWorkbenchToast('当前账号没有积分查看权限，请联系管理员开通。')

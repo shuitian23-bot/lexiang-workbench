@@ -6,6 +6,8 @@ import { defineStore } from 'pinia'
 import { ref, computed, watch } from 'vue'
 import { getGroupLabel, getPageLabel, pageIdToPath, useAppStore, type SkillApplicationReportData } from '@/stores/app'
 import { useScenarioSkillPackagesStore } from '@/stores/scenarioSkillPackages'
+import { useBusinessSkillsStore } from '@/stores/businessSkills'
+import { getScenarioBranchKey, resolveScenarioBranchRoutes } from '@/domain/scenarioBranchDecision.js'
 import { createAiUsageConsent } from '@/services/aiUsageConsent'
 import { STORAGE_KEYS, writeBooleanStorage } from '@/constants/storageKeys'
 import { createEmployeeCertificationReport } from '@/services/skillApplicationReport'
@@ -26,10 +28,11 @@ interface AttachedFile {
 }
 
 interface TaskAction {
-  type: 'report' | 'navigate' | 'skill' | 'prompt' | 'auth_approve' | 'auth_batch_approve' | 'auth_reject' | 'auth_task_decide' | 'skill_tune_confirm' | 'scenario_application_confirm' | 'scenario_application_cancel'
+  type: 'report' | 'navigate' | 'skill' | 'prompt' | 'auth_approve' | 'auth_batch_approve' | 'auth_reject' | 'auth_task_decide' | 'skill_tune_confirm' | 'scenario_application_confirm' | 'scenario_application_cancel' | 'scenario_application_branch'
   label: string
   value?: string
   decision?: TaskDecision
+  branchKey?: string
 }
 
 interface AiMessage {
@@ -40,6 +43,8 @@ interface AiMessage {
   renderMode?: 'typewriter'
   demoReportQuery?: boolean
   demoReportEntry?: boolean
+  feedbackQuery?: string
+  resultContact?: { sourceLabel?: string; messageId?: number; skillNames?: string[]; calledAt?: string } | null
   artifacts?: string[]
   actionItems?: TaskAction[]
   activityItems?: ConversationActivityItem[]
@@ -189,6 +194,9 @@ interface PendingScenarioApplication {
   scope: string
   messageId: string
   expiresAt: number
+  matchedBranchKeys?: string[]
+  unknownDecisionIds?: string[]
+  preferPublished?: boolean
 }
 
 type ScenarioApplicationPreview = ReturnType<ReturnType<typeof useScenarioSkillPackagesStore>['applicationPreview']>
@@ -313,10 +321,17 @@ const QUERYABLE_SKILL_AUTH_SCENARIOS: QueryableSkillAuthScenario[] = [
     resultBullets: ['结果会围绕规则命中、分值分布和优先级排序。', '只读查询不会改动规则。', '调整规则前会再次请求授权。']
   }
 ]
+export const DEMO_REPORT_SKILL_NAMES = ['pipeline.quality', 'dashboard.overview'].flatMap(pageId => {
+  const skill = QUERYABLE_SKILL_AUTH_SCENARIOS.find(scenario => scenario.pageId === pageId)
+  return skill ? [skill.skillLabel] : []
+})
+
 
 export const useAIStore = defineStore('ai', () => {
   // ---- 面板开关（对应 STATE.aiOpen）----
   const open        = ref(false)
+  // 工作区展开只改变呈现方式，不写入侧栏宽度或会话数据。
+  const workspaceExpanded = ref(false)
   const usageNoticeOpen = ref(false)
   const usageNoticeMode = ref<'consent' | 'review'>('consent')
   const usageAccount = useAppStore()
@@ -413,15 +428,35 @@ export const useAIStore = defineStore('ai', () => {
   function toggleOpen(forceState?: boolean) {
     const next = typeof forceState === 'boolean' ? forceState : !open.value
     if (next && !_ensureUsageConsent()) return
+    _setPanelOpen(next)
+  }
+
+  function openPanelForOnboarding() {
+    if (!usageAccount.user || usageNoticeOpen.value) return false
+    _setPanelOpen(true)
+    return true
+  }
+
+  // Opening the panel for a tour or a local rehearsal does not send an AI request.
+  function _setPanelOpen(next: boolean) {
     open.value = next
 
     if (!next) {
+      workspaceExpanded.value = false
       panelWidth.value = AI_PANEL_DEFAULT_WIDTH
       autoCollapsedSidebar.value = false
     }
 
     writeBooleanStorage(STORAGE_KEYS.aiOpen, next)
   }
+
+  function setWorkspaceExpanded(expanded: boolean) {
+    workspaceExpanded.value = open.value && expanded
+  }
+
+  watch(open, (isOpen) => {
+    if (!isOpen) workspaceExpanded.value = false
+  }, { flush: 'sync' })
 
   // ===== 恢复 AI 状态（对应原 restoreAIState）=====
   function restoreState() {
@@ -439,6 +474,7 @@ export const useAIStore = defineStore('ai', () => {
 
   // ===== 设置面板宽度（对应 aiSetPanelWidth）=====
   function setPanelWidth(width: number, appStore?: AppStoreBridge, viewportWidth = window.innerWidth) {
+    if (workspaceExpanded.value) return panelWidth.value
     const maxW  = maxPanelWidth(viewportWidth)
     const nextW = Math.min(Math.max(width, AI_PANEL_DEFAULT_WIDTH), maxW)
     panelWidth.value = nextW
@@ -457,6 +493,7 @@ export const useAIStore = defineStore('ai', () => {
 
   // ===== 新建会话（对应 newAiConversation）=====
   function newConversation(skipPersist = false) {
+    selectedQueryEvidence.value = ''
     _expireCurrentAuthorizationTasks()
     if (!skipPersist) _persistConversation()
     if (loading.value) stopCurrentResponse()
@@ -517,7 +554,7 @@ export const useAIStore = defineStore('ai', () => {
       : text
     const apiMessage = files.length
       ? `${contextSummary}\n\n${pageDataContext}\n\n${attachmentContent}\n\n${text || '请分析这些文件'}`
-      : `${contextSummary}\n\n${pageDataContext}\n\n${text}`
+      : `${contextSummary}\n\n${pageDataContext}\n\n${pageId === 'pipeline.annotate' ? `【用户问题】\n${text}` : text}`
 
     return {
       pageId: pageId || '',
@@ -573,6 +610,7 @@ export const useAIStore = defineStore('ai', () => {
         body.file_name = payload.fileName
       }
 
+      const calledAt = new Date().toISOString()
       const res  = await fetch(HARNESS_CHAT_ENDPOINT, {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -583,12 +621,15 @@ export const useAIStore = defineStore('ai', () => {
       _markActivityDone('tool_call')
       _upsertActivity('tool_result', 'done', '工具结果已返回', '已拿到 AI 回复内容，正在整理为可读回答。')
       _upsertActivity('streaming', 'running', '生成回复', '正在输出结论、后续动作和可展开结果。')
-      const data = await res.json() as { reply?: string; message?: string; convId?: string; conv_id?: string }
+      const data = await res.json() as { reply?: string; message?: string; convId?: string; conv_id?: string; messageId?: number }
       const reply = data.reply || data.message || '（无回复）'
       convId.value = data.convId || data.conv_id || convId.value
       _markActivityDone('streaming')
       _appendPostReplyActivities(payload, reply)
-      _recordAssistantReply(payload, reply)
+      const messageId = data.messageId
+      _recordAssistantReply(payload, reply, typeof messageId === 'number' && Number.isSafeInteger(messageId) && messageId > 0
+        ? { sourceLabel: getPageLabel(payload.pageId) || 'AI 助手结果', messageId, calledAt }
+        : null)
     } catch (e) {
       if ((e instanceof DOMException && e.name === 'AbortError') || stopRequested) {
         _setActivityItems([
@@ -601,7 +642,7 @@ export const useAIStore = defineStore('ai', () => {
         _settleActivity('tool_call', 'failed', '接口调用失败', e instanceof Error ? e.message : '远端接口暂不可用。')
         _settleActivity('tool_result', 'failed', '工具结果不可用', '接口失败后未返回大模型结果。')
         _settleActivity('error', 'blocked', '大模型不可用', '未生成本地模拟解读，避免把演示内容误当真实分析。')
-        _recordAssistantReply(payload, _mockReply(payload, e))
+        _recordAssistantReply(payload, _mockReply(payload, e), null)
       }
     } finally {
       _finishResponse()
@@ -642,11 +683,13 @@ export const useAIStore = defineStore('ai', () => {
     reportCatalog.forEach(report => { AI_REPORT_ARTIFACTS[report.id] = report })
     const reports = reportCatalog.slice(0, 2)
     if (messages.value.some(msg => msg.demoReportEntry)) return
-    _recordMessage('user', '我准备了质量分析和运营总览两份默认报告。点击卡片里的“展开报告”，会从 Agent 区推送到中间工作区动态页签。', {
+    const sampleQuery = '我准备了质量分析和运营总览两份默认报告。点击卡片里的“展开报告”，会从 Agent 区推送到中间工作区动态页签。'
+    _recordMessage('user', sampleQuery, {
       demoReportQuery: true
     })
     _recordMessage('assistant', '已准备质量分析和运营总览报告，可点击卡片里的“展开报告”推送到中间工作区动态页签。后续查询生成的报告会继续追加在对应回答中。', {
       demoReportEntry: true,
+      feedbackQuery: sampleQuery,
       artifacts: reports.map(report => report.id)
     })
   }
@@ -655,6 +698,7 @@ export const useAIStore = defineStore('ai', () => {
     const report = AI_REPORT_ARTIFACTS[id]
     const ownerMessage = messages.value.find(message => message.artifacts?.includes(id))
     if (!report || !ownerMessage || !appStore?.openTempTab) return
+    setWorkspaceExpanded(false)
     report.conversationId = localConvId.value
     report.messageId = ownerMessage.id || ''
     appStore.openTempTab(report)
@@ -662,13 +706,13 @@ export const useAIStore = defineStore('ai', () => {
 
   async function runTaskAction(action: TaskAction, pageId = '', context: AiRuntimeContext = {}) {
     if (!action) return
+    if (_isScenarioAction(action)) {
+      _resolveScenarioApplication(action)
+      return
+    }
     if (!usageConsent.hasAccepted(usageAccount.user)) {
       const pendingAction = JSON.parse(JSON.stringify(action)) as TaskAction
       _ensureUsageConsent(() => runTaskAction(pendingAction, pageId, context))
-      return
-    }
-    if (action.type === 'scenario_application_confirm' || action.type === 'scenario_application_cancel') {
-      _resolveScenarioApplication(action)
       return
     }
     if (action.type === 'report') {
@@ -761,6 +805,7 @@ export const useAIStore = defineStore('ai', () => {
   }
 
   function restoreConversation(id: string) {
+    selectedQueryEvidence.value = ''
     const item = loadConversations().find(c => c.id === id)
     if (!item) return
     _expireCurrentAuthorizationTasks()
@@ -799,6 +844,40 @@ export const useAIStore = defineStore('ai', () => {
     })
     _persistConversation()
     return message
+  }
+
+  const selectedQueryEvidence = ref('')
+  const queryAnalysisContext = ref<{ from: string; to: string; days: number } | null>(null)
+
+  function setQueryAnalysisContext(context: { from: string; to: string; days: number } | null) {
+    if (queryAnalysisContext.value && context && (queryAnalysisContext.value.from !== context.from || queryAnalysisContext.value.to !== context.to)) {
+      selectedQueryEvidence.value = ''
+    }
+    queryAnalysisContext.value = context
+  }
+
+  function clearQueryEvidence() { selectedQueryEvidence.value = '' }
+
+  function showQueryEvidence(detail: { title: string; dateRange: string; mode: string; rows: Array<{ query: string; count: number }>; coverage?: string; exact?: boolean }) {
+    const rows = detail.rows.slice(0, 10).map(row => ({
+      query: String(row.query || '').replace(/\s+/g, ' ').slice(0, 300),
+      count: Number.isFinite(Number(row.count)) ? Number(row.count) : 0
+    }))
+    const evidence = [
+      `分类：${detail.title}`,
+      `日期：${detail.dateRange}`,
+      `口径：${detail.mode}`,
+      detail.coverage || '',
+      detail.exact ? 'Query 频次按所选日期和场景的已索引明细精确统计。' : '代表 Query 来自每日高频候选；跨日期排名仅在候选范围内。',
+      ...rows.map((row, index) => `${index + 1}. ${row.query}（${row.count.toLocaleString('zh-CN')} 次）`)
+    ].filter(Boolean).join('\n')
+    selectedQueryEvidence.value = evidence
+    toggleOpen(true)
+    _recordMessage('user', `查看 ${detail.title} 的代表 Query（${detail.dateRange}，${detail.mode}）`)
+    const isLocalPreview = import.meta.env.DEV && new URLSearchParams(window.location.search).has('localQueryPreview')
+    _recordMessage('assistant', rows.length
+      ? `**${detail.title} · ${detail.exact ? '场景 Query' : '代表 Query'}**\n\n日期：${detail.dateRange}；口径：${detail.mode}${detail.coverage ? `；${detail.coverage}` : ''}\n\n${rows.map((row, index) => `${index + 1}. ${row.query}（${row.count.toLocaleString('zh-CN')} 次）`).join('\n')}\n\n${detail.exact ? '频次按所选日期和场景的已索引明细统计。' : '代表 Query 来自每日高频候选，跨日期排名仅在候选范围内。'}\n\n${isLocalPreview ? '本地预览已展示真实 Query；AI 追问需要连接工作台会话服务。' : '可以继续问我这些 Query 的共性或分类原因。'}`
+      : `**${detail.title} · 代表 Query**\n\n日期：${detail.dateRange}；口径：${detail.mode}。${detail.coverage ? `${detail.coverage}。` : ''}当前没有同口径的 Query 明细。`)
   }
 
   function _newMessageId(role: MessageRole) {
@@ -844,15 +923,15 @@ export const useAIStore = defineStore('ai', () => {
     return { id: applicationAccount.user || '', permissions: applicationAccount.permissions }
   }
 
-  function _scenarioApplicationScope(packageId: string) {
+  function _scenarioApplicationScope(packageId: string, preferPublished = false) {
     return JSON.stringify({
       actor: _scenarioApplicationActor(),
-      package: useScenarioSkillPackagesStore().applicationPackage(packageId)
+      package: useScenarioSkillPackagesStore().applicationPackage(packageId, { preferPublished })
     })
   }
 
   function _isScenarioAction(action: TaskAction) {
-    return action.type === 'scenario_application_confirm' || action.type === 'scenario_application_cancel'
+    return action.type === 'scenario_application_confirm' || action.type === 'scenario_application_cancel' || action.type === 'scenario_application_branch'
   }
 
   function _expireHistoricalScenarioActions(message: AiMessage): AiMessage {
@@ -895,32 +974,90 @@ export const useAIStore = defineStore('ai', () => {
     return lines.filter(Boolean).join('\n\n')
   }
 
+  function _scenarioResultContact(preview: ScenarioApplicationPreview) {
+    const completed = preview.nodes.filter(node => node.status === 'completed')
+    if (preview.status === 'completed' || completed.length) {
+      const { selectableSkills } = useScenarioSkillPackagesStore()
+      const skillNames = completed.map(node => selectableSkills.find(skill => skill.id === node.skillId)?.name || node.skillId)
+      return { sourceLabel: `${preview.name} · 应用测试`, skillNames: [...new Set(skillNames)], calledAt: preview.createdAt }
+    }
+  }
+
+  function _scenarioApplicationBranches(packageId: string, preferPublished = false) {
+    const runtime = useScenarioSkillPackagesStore().applicationPackage(packageId, { preferPublished })
+    return (runtime?.steps || []).filter(step => step.branchDecision && ['first-match', 'all-match'].includes(step.branchDecision.mode)).map(step => ({
+      id: step.id, name: step.name, mode: step.branchDecision!.mode,
+      branches: step.branchDecision!.branches.map((branch, index) => ({
+        key: getScenarioBranchKey(step.id, branch.targetId), targetId: branch.targetId,
+        label: `${index + 1}. ${runtime?.steps.find(target => target.id === branch.targetId)?.name || branch.targetId}`,
+        condition: branch.condition || '',
+        isDefault: branch.isDefault === true
+      }))
+    }))
+  }
+
+  function _scenarioBranchSelection(packageId: string, key: string, matchedBranchKeys: string[], preferPublished = false) {
+    const runtime = useScenarioSkillPackagesStore().applicationPackage(packageId, { preferPublished })
+    const groups = _scenarioApplicationBranches(packageId, preferPublished)
+    const routes = resolveScenarioBranchRoutes(runtime?.steps || [], matchedBranchKeys)
+    const lines = [
+      `### 技能包应用测试：${runtime?.name || ''}（${runtime?.version || ''}）`,
+      '选择本次模拟命中的条件。可同时命中多个条件；每个决策点按其匹配模式选择分支。两种模式均仅在无普通条件命中时走默认分支；未配置默认分支时跳过该分支范围。',
+      'POC 样例演示 · 条件选择仅用于本次模拟，不代表真实业务执行授权。'
+    ]
+    const actions: TaskAction[] = []
+    for (const group of groups) {
+      lines.push(`**${group.name} · ${group.mode === 'all-match' ? '全部匹配：执行所有命中的分支' : '首个匹配：按配置顺序只执行第一个命中的分支'}**`)
+      const decision = routes.decisions.find(item => item.sourceId === group.id)
+      if (decision) lines.push(decision.reason)
+      for (const branch of group.branches) {
+        lines.push(`- ${branch.label}：${branch.isDefault ? '默认分支' : branch.condition}（${(decision?.selectedTargetIds ?? (decision?.selectedTargetId ? [decision.selectedTargetId] : [])).includes(branch.targetId) ? '本次选择' : '本次不选择'}）`)
+        if (!branch.isDefault) actions.push({ type: 'scenario_application_branch',
+          label: `${matchedBranchKeys.includes(branch.key) ? '已命中' : '未命中'} · ${group.name} → ${branch.label}`,
+          value: key, branchKey: branch.key })
+      }
+    }
+    if (runtime?.requiresConfirmation) lines.push('请核对上述分支范围，再确认整个工作流的本次应用测试。')
+    actions.push({ type: 'scenario_application_confirm', label: runtime?.requiresConfirmation ? '确认并应用测试' : '开始应用测试', value: key },
+      { type: 'scenario_application_cancel', label: '取消测试', value: key })
+    return { text: lines.join('\n\n'), actionItems: actions }
+  }
+
   /** Explicitly local application rehearsal; ordinary AI chat and draft trials stay independent. */
-  function applyScenarioPackage(packageId: string): { ok: boolean, reason?: string } {
+  function applyScenarioPackage(packageId: string, options: { preferPublished?: boolean } = {}): { ok: boolean, reason?: string } {
     if (loading.value) return { ok: false, reason: 'AI 助手正在处理上一条消息，请完成后再应用技能包。' }
     const scenario = useScenarioSkillPackagesStore()
     const actor = _scenarioApplicationActor()
-    const eligibility = scenario.applicationEligibility(packageId, actor)
+    const preferPublished = options.preferPublished === true
+    if (preferPublished) {
+      const available = useBusinessSkillsStore().canUse(packageId)
+      if (!available.ok) return available
+    }
+    const eligibility = scenario.applicationEligibility(packageId, actor, { preferPublished })
     if (!eligibility.ok) return { ok: false, reason: eligibility.reasons.join('；') }
-    if (!_ensureUsageConsent(() => {
-      const result = applyScenarioPackage(packageId)
-      if (!result.ok) queueNotice.value = result.reason || '当前技能包无法应用，请重新检查。'
-    })) return { ok: true }
     _expireScenarioApplications('已选择新的应用测试，之前的确认已失效。')
-    toggleOpen(true)
-    const preview = scenario.applicationPreview(packageId, actor, {})
+    _setPanelOpen(true)
     _recordMessage('user', `应用场景技能包「${eligibility.name}」${eligibility.version}（${_scenarioApplicationVersionLabel(eligibility)}），进行 POC 样例测试。`)
     const key = _newMessageId('assistant')
-    const confirmation = preview.status === 'confirmation_required'
-    const message = _recordMessage('assistant', _scenarioApplicationText(preview), {
-      ...(confirmation ? { actionItems: [
-        { type: 'scenario_application_confirm', label: '确认并应用测试', value: key },
-        { type: 'scenario_application_cancel', label: '取消测试', value: key }
-      ] as TaskAction[] } : {})
-    })
-    if (confirmation && message?.id) {
-      pendingScenarioApplications.set(key, { packageId, conversationId: localConvId.value,
-        scope: _scenarioApplicationScope(packageId), messageId: message.id, expiresAt: Date.now() + 15 * 60 * 1000 })
+    if (_scenarioApplicationBranches(packageId, preferPublished).length) {
+      const selection = _scenarioBranchSelection(packageId, key, [], preferPublished)
+      const message = _recordMessage('assistant', selection.text, { actionItems: selection.actionItems })
+      if (message?.id) pendingScenarioApplications.set(key, { packageId, conversationId: localConvId.value,
+        scope: _scenarioApplicationScope(packageId, preferPublished), messageId: message.id, expiresAt: Date.now() + 15 * 60 * 1000, matchedBranchKeys: [], unknownDecisionIds: [], ...(preferPublished ? { preferPublished: true } : {}) })
+    } else {
+      const preview = scenario.applicationPreview(packageId, actor, preferPublished ? { preferPublished: true } : {})
+      const confirmation = preview.status === 'confirmation_required'
+      const message = _recordMessage('assistant', _scenarioApplicationText(preview), {
+        resultContact: _scenarioResultContact(preview),
+        ...(confirmation ? { actionItems: [
+          { type: 'scenario_application_confirm', label: '确认并应用测试', value: key },
+          { type: 'scenario_application_cancel', label: '取消测试', value: key }
+        ] as TaskAction[] } : {})
+      })
+      if (confirmation && message?.id) {
+        pendingScenarioApplications.set(key, { packageId, conversationId: localConvId.value,
+          scope: _scenarioApplicationScope(packageId, preferPublished), messageId: message.id, expiresAt: Date.now() + 15 * 60 * 1000, ...(preferPublished ? { preferPublished: true } : {}) })
+      }
     }
     return { ok: true }
   }
@@ -929,7 +1066,7 @@ export const useAIStore = defineStore('ai', () => {
     const key = action.value || '', pending = pendingScenarioApplications.get(key)
     if (!pending || pending.conversationId !== localConvId.value) return
     const message = messages.value.find(item => item.id === pending.messageId)
-    if (!message?.actionItems?.some(item => item.type === action.type && item.value === key)) return
+    if (!message?.actionItems?.some(item => item.type === action.type && item.value === key && item.branchKey === action.branchKey)) return
     pendingScenarioApplications.delete(key)
     message.actionItems = message.actionItems.filter(item => !_isScenarioAction(item))
     if (action.type === 'scenario_application_cancel') {
@@ -937,15 +1074,35 @@ export const useAIStore = defineStore('ai', () => {
       _persistConversation()
       return
     }
-    if (Date.now() >= pending.expiresAt || pending.scope !== _scenarioApplicationScope(pending.packageId)) {
+    if (Date.now() >= pending.expiresAt || pending.scope !== _scenarioApplicationScope(pending.packageId, pending.preferPublished)
+      || (pending.preferPublished && !useBusinessSkillsStore().canUse(pending.packageId).ok)) {
       message.text += '\n\n本次确认已失效，技能包版本、状态或权限可能已变化，请重新应用后核对。'
       _persistConversation()
       return
     }
-    // Recheck current published state and permissions; this ticket only supplies workflow confirmation.
-    const preview = useScenarioSkillPackagesStore().applicationPreview(pending.packageId, _scenarioApplicationActor(), { workflowConfirmed: true })
-    message.text += '\n\n已确认本次工作流的 POC 测试范围。'
-    _recordMessage('assistant', _scenarioApplicationText(preview))
+    if (action.type === 'scenario_application_branch') {
+      if (!action.branchKey || !pending.matchedBranchKeys) return
+      const matched = pending.matchedBranchKeys.includes(action.branchKey)
+        ? pending.matchedBranchKeys.filter(item => item !== action.branchKey) : [...pending.matchedBranchKeys, action.branchKey]
+      // Rotating the ticket prevents a confirmation for the previous branch scope being replayed.
+      const nextKey = _newMessageId('assistant')
+      const selection = _scenarioBranchSelection(pending.packageId, nextKey, matched, pending.preferPublished)
+      message.text = selection.text
+      message.actionItems = selection.actionItems
+      pendingScenarioApplications.set(nextKey, { ...pending, matchedBranchKeys: matched, unknownDecisionIds: [] })
+      _persistConversation()
+      return
+    }
+    // Recheck current state and permissions; branch evidence is only local simulated input.
+    const scenario = useScenarioSkillPackagesStore()
+    const requiresConfirmation = scenario.applicationPackage(pending.packageId, { preferPublished: pending.preferPublished })?.requiresConfirmation === true
+    const preview = scenario.applicationPreview(pending.packageId, _scenarioApplicationActor(), {
+      workflowConfirmed: requiresConfirmation,
+      ...(pending.matchedBranchKeys ? { matchedBranchKeys: [...pending.matchedBranchKeys], unknownDecisionIds: [...(pending.unknownDecisionIds || [])] } : {}),
+      ...(pending.preferPublished ? { preferPublished: true } : {})
+    })
+    message.text += requiresConfirmation ? '\n\n已确认本次工作流的 POC 测试范围。' : '\n\n已按所选分支开始本次 POC 测试。'
+    _recordMessage('assistant', _scenarioApplicationText(preview), { resultContact: _scenarioResultContact(preview) })
   }
 
   async function _decideAuthorizationTask(decision: TaskDecision, pageId: string, context: AiRuntimeContext) {
@@ -1119,7 +1276,7 @@ export const useAIStore = defineStore('ai', () => {
     }
   }
 
-  function _recordAssistantReply(payload: ComposerPayload, reply: string) {
+  function _recordAssistantReply(payload: ComposerPayload, reply: string, resultContact?: AiMessage['resultContact']) {
     const displayReply = _sanitizeModelVendorName(reply)
     const artifacts: string[] = []
     if (_shouldCreateReportArtifact(payload, displayReply)) {
@@ -1139,6 +1296,8 @@ export const useAIStore = defineStore('ai', () => {
     _recordMessage('assistant', displayReply, {
       renderMode: 'typewriter',
       ...(artifacts.length ? { artifacts } : {}),
+      resultContact,
+      ...(resultContact !== null && payload.text ? { feedbackQuery: payload.text } : {}),
       actionItems: _taskActionItems(payload, displayReply),
       activityItems: _snapshotActivities()
     })
@@ -1146,6 +1305,12 @@ export const useAIStore = defineStore('ai', () => {
 
   function _tryLocalCommand(payload: ComposerPayload, context: AiRuntimeContext = {}) {
     const text = payload.text || payload.userMsg || ''
+    if (payload.pageId === 'pipeline.annotate' && selectedQueryEvidence.value && import.meta.env.DEV
+      && new URLSearchParams(window.location.search).has('localQueryPreview')) {
+      _recordMessage('user', payload.userMsg)
+      _recordMessage('assistant', '本地预览已展示当前图表的真实代表 Query。继续追问需要连接工作台 AI 会话服务；这里不会生成示例结论。')
+      return true
+    }
     if (/批量授权.*(?:演示|示例)|(?:演示|示例).*批量授权/.test(text)) {
       _recordMessage('user', payload.userMsg)
       _recordMessage('assistant', '授权后将继续执行本次 Skill，完成查询、汇总和结果导出。', {
@@ -1346,6 +1511,7 @@ export const useAIStore = defineStore('ai', () => {
   }
 
   function _tryQueryableSkillAuthorization(payload: ComposerPayload, context: AiRuntimeContext = {}) {
+    if (payload.pageId === 'pipeline.annotate') return false
     const text = String(payload.text || payload.userMsg || '').trim()
     const scenario = _matchQueryableSkillScenario(payload.pageId, text)
     if (!scenario) return false
@@ -1402,6 +1568,7 @@ export const useAIStore = defineStore('ai', () => {
 
     const payload = pending.payload
     const scenario = pending.scenario
+    const calledAt = new Date().toISOString()
     _setActivityItems([
       _createActivity('thinking', 'done', '授权已确认', `已允许读取「${scenario.skillLabel}」所需的只读数据。`),
       _createActivity('tool_call', 'done', `调用 ${scenario.skillLabel}`, '已按本次请求读取示例数据。'),
@@ -1413,7 +1580,9 @@ export const useAIStore = defineStore('ai', () => {
     }
 
     _recordTaskLog('skill', `完成授权查询：${scenario.skillLabel}`, scenario.pageId)
-    _recordAssistantReply(payload, _queryableSkillAuthorizedReply(payload, scenario))
+    _recordAssistantReply(payload, _queryableSkillAuthorizedReply(payload, scenario), {
+      skillNames: [scenario.skillLabel], calledAt
+    })
     _clearActivityItems()
 
     if (scenario.pageId !== payload.pageId) {
@@ -1471,6 +1640,7 @@ export const useAIStore = defineStore('ai', () => {
 
   function _runEmployeeCertificationSkill(payload: ComposerPayload, options: { recordUser?: boolean } = {}) {
     if (options.recordUser !== false) _recordMessage('user', payload.userMsg)
+    const calledAt = new Date().toISOString()
     const reportData = createEmployeeCertificationReport({
       prompt: payload.text || payload.userMsg
     })
@@ -1502,6 +1672,8 @@ export const useAIStore = defineStore('ai', () => {
     _recordMessage('assistant', reply, {
       renderMode: 'typewriter',
       artifacts: [report.id],
+      resultContact: { skillNames: ['职场认证与转化综合简报'], calledAt },
+      feedbackQuery: payload.text,
       activityItems: _snapshotActivities()
     })
     _clearActivityItems()
@@ -1647,6 +1819,12 @@ export const useAIStore = defineStore('ai', () => {
   }
 
   function _buildPageDataContext(pageId: string) {
+    if (pageId === 'pipeline.annotate') {
+      const range = queryAnalysisContext.value
+      return [range ? `【当前 Query 分析筛选】\n开始：${range.from}；结束：${range.to}；有数据日期：${range.days} 天。` : '',
+        selectedQueryEvidence.value ? `【当前图表 Query 证据】\n${selectedQueryEvidence.value}\n只根据以上证据解释，不能推断未展示记录的数量或原因。` : '']
+        .filter(Boolean).join('\n\n')
+    }
     if (pageId !== 'dashboard.overview') return ''
     return [
       '【当前页面可见数据】',
@@ -2122,13 +2300,14 @@ ${reply || _reportIntentReply(payload)}
   }
 
   return {
-    open, usageNoticeOpen, usageNoticeMode, reviewUsageNotice, dismissUsageNotice, acceptUsageNotice,
+    open, workspaceExpanded, setWorkspaceExpanded,
+    usageNoticeOpen, usageNoticeMode, reviewUsageNotice, dismissUsageNotice, acceptUsageNotice,
     convId, localConvId, messages, loading,
     queuedMessages, queueNotice, taskLogs, activityItems, skillTuneConfirmation,
     panelWidth, autoCollapsedSidebar,
     inputText, attachedFile, attachedFiles, activeShortcut, shortcuts, inputPlaceholder,
-    toggleOpen, restoreState, maxPanelWidth, setPanelWidth,
-    newConversation, send, stopCurrentResponse, quickSend, sendShortcut, runTaskAction, applyScenarioPackage,
+    toggleOpen, openPanelForOnboarding, restoreState, maxPanelWidth, setPanelWidth,
+    newConversation, send, stopCurrentResponse, quickSend, showQueryEvidence, clearQueryEvidence, setQueryAnalysisContext, sendShortcut, runTaskAction, applyScenarioPackage,
     setShortcut, shortcutQuery, attachFile, clearFile,
     seedDemoReportCards, openReportArtifact,
     loadConversations, saveConversations, restoreConversation, deleteConversation

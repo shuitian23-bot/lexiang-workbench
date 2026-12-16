@@ -12,7 +12,7 @@ let failWrite = false
 globalThis.localStorage = { getItem: name => data.get(name) ?? null, setItem(name, value) { if (failWrite) throw new Error('QuotaExceededError'); data.set(name, value) }, removeItem: name => data.delete(name) }
 const options = { root: new URL('..', import.meta.url).pathname, logLevel: 'silent', server: { middlewareMode: true } }
 // Exercise actual released V1 factory output without checking a large copy of the seed records into source.
-const legacyPaths = ['/src/stores/scenarioSkillPackages.ts', '/src/stores/skillHub.ts', '/src/services/skillCapabilityChanges.js', '/src/domain/scenarioSkillPackages.js', '/src/domain/scenarioPackageTesting.js']
+const legacyPaths = ['/src/stores/scenarioSkillPackages.ts', '/src/stores/skillHub.ts', '/src/services/skillCapabilityChanges.js', '/src/domain/scenarioSkillPackages.js', '/src/domain/scenarioPackageTesting.js', '/src/domain/scenarioNodeContracts.js', '/src/domain/scenarioTrialTrace.js', '/src/domain/scenarioTrialMockData.js']
 const legacyServer = await createServer({ ...options, plugins: [{ name: 'released-v1-seed-fixture', enforce: 'pre', transform(code, id) {
   const path = legacyPaths.find(path => id.endsWith(path))
   if (!path) return

@@ -15,7 +15,7 @@ function trial({ conditional = false, blocked = false, manual = true, legacy = f
   if (conditional) Object.assign(steps[1], { kind: 'conditional', required: false, condition: '需要深入分析时' })
   if (blocked) steps[0].requiresApproval = true
   if (legacy) steps.forEach(step => { delete step.predecessorId })
-  const draft = { id: 'node-trial', name: '节点测试', description: '查询认证并生成人群分析与跟进建议', targetAudience: '运营', ownerId: actor.id, steps }
+  const draft = { id: 'node-trial', name: '节点测试', description: '查询认证并生成人群分析与跟进建议', englishName: 'test-scenario-package', targetAudience: '运营', ownerId: actor.id, steps }
   const testRequest = { input: '检查人群 A', expectedOutput: '', activeOptionalStepIds: [], confirmedStepIds: [], approvedStepIds: [], sampleOutputs: manual ? { n0: '认证结果 A', n1: '分析结果 B', n2: '跟进建议 C' } : {} }
   const testReport = runScenarioSimulation(draft, catalog, testRequest, actor, '2026-09-10T02:00:00.000Z')
   return { ...draft, testRequest, testReport }

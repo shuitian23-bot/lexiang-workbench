@@ -17,7 +17,7 @@ function recoveredInventory({ id = 'legacy-inventory-alert', version = 'v0.9.0' 
   ]
   const draft = {
     id: 'recovered-inventory', name: '企业客户库存预警协同', ownerId: owner.id,
-    description: '结合企业客户跟进目标与库存预警制定供货建议。', targetAudience: '企业客户运营人员',
+    description: '结合企业客户跟进目标与库存预警制定供货建议。', englishName: 'test-scenario-package', targetAudience: '企业客户运营人员',
     steps: catalog.map((item, index) => createPinnedScenarioStep(item, {
       id: `node-${index}`, predecessorId: index ? 'node-0' : null, required: true,
       task: index ? '核对机型 A 的库存与历史预警阈值并提出供货建议。' : '确认企业客户 A 的采购需求与跟进目标。',

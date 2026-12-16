@@ -33,7 +33,7 @@ function changeTitle(item: Metric) {
 <template>
   <div class="usage-metric-overview">
     <MetricGrid :columns="metrics.length === 3 ? 3 : 4" class="usage-metric-grid" role="group" aria-label="核心指标与趋势">
-      <UsageTrendMetricCard v-for="(item, index) in metrics" :key="item.key" :label="item.label" :meta="item.meta" :rows="model.points" :series="[{ key: item.key, label: item.label }]" :source-label="sourceLabel" :format="item.format" :tone="tones[index % tones.length]">
+      <UsageTrendMetricCard v-for="(item, index) in metrics" :key="item.key" :label="item.label" :meta="item.meta" :rows="model.points" :series="[{ key: item.key, label: item.label }]" :source-label="sourceLabel" :featured="index === 0" :format="item.format" :tone="tones[index % tones.length]">
         <template #comparison><span class="usage-metric-change" :class="changeClass(item)" :title="changeTitle(item)" :data-comparison-mock="comparison(item).isMock || undefined">{{ comparison(item).text }}</span></template>
         <template #value><strong class="usage-metric-number">{{ value(item) }}<small v-if="item.unit && model.current?.[item.key] != null">{{ item.unit }}</small></strong></template>
       </UsageTrendMetricCard>
@@ -47,4 +47,7 @@ function changeTitle(item: Metric) {
 .usage-metric-number { font-size: var(--text-2xl, 24px); font-weight: 700; }
 .usage-metric-number small { margin-left: var(--space-1, 4px); font-size: var(--text-sm, 13px); font-weight: 400; }
 .usage-metric-note { margin: 0; color: var(--color-text-secondary); font-size: var(--text-xs, 12px); font-weight: 400; line-height: 1.65; }
+@container (min-width: 1040px) {
+  .usage-metric-grid[data-columns="4"] { grid-template-columns: minmax(0, 1.2fr) repeat(3, minmax(0, 1fr)); }
+}
 </style>

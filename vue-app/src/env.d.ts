@@ -42,6 +42,11 @@ declare global {
     toggleDarkMode?: (forceState?: boolean) => void
     goPortalHome?: () => void
     openSkillManagerOverlay?: () => void
+    closeSkillManagerOverlay?: () => void
+    __leaiGetBusinessScenarioCards?: () => import('./stores/businessSkills').BusinessScenarioCard[]
+    __leaiSetBusinessScenarioEnabled?: (packageId: string, enabled: boolean) => boolean
+    __leaiUseBusinessScenario?: (packageId: string) => boolean
+    refreshBusinessScenarioCards?: () => void
     openSkillManagerFromUserMenu?: () => void
     openSkillCreatePage?: () => void
     openPermissionManagerPage?: () => void

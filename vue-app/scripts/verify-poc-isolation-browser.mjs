@@ -69,16 +69,60 @@ try {
     assert.equal(api.at(-1).path, '/api/admin/login', 'A demo-shaped username does not bypass real authentication when disabled')
     console.log('Disabled feature: no selector/autofill, direct demo URL denied, ordinary login still uses the backend')
   } else {
+    await page.evaluate(prefix => {
+      localStorage.setItem(prefix + 'leaibot:onboarding:v1:admin:home', '{"seen":true}')
+      localStorage.setItem(prefix + 'leaibot:onboarding:v1:permission-demo%3Aadmin:permission-dismissed', '{"seen":true}')
+    }, prefix)
     assert.equal(await page.locator('#login-screen input[type=password]').count(), 0, 'Internal ADFS POC never asks for a password')
     await page.getByRole('combobox').click()
     assert.equal(await page.getByRole('option').count(), 4)
     await page.getByRole('option').filter({ has: page.locator('small', { hasText: /^admin$/ }) }).click()
     await page.waitForURL(full + '/portal/home')
+    await page.locator('#sidebar').waitFor()
     assert.equal(await page.locator('#sidebar').count(), 1, 'The administrator demo uses the complete workbench sidebar')
     assert.equal(await page.locator('#main-area > .topbar').count(), 1)
     assert.equal(await page.locator('#ai-panel').count(), 1)
     assert.equal(await page.locator('.poc-demo-banner').count(), 0, 'The complete workbench has no extra POC navigation')
     assert.equal(api.length, 0, 'Selecting admin starts only the isolated POC, never real authentication')
+
+    await page.goto(full + '/agent/usage-dashboard?view=contacts')
+    await page.getByRole('tab', { name: 'Badcase 记录', exact: true, selected: true }).waitFor()
+    await page.getByRole('heading', { name: '演示 Badcase 记录', exact: true }).waitFor()
+    const examples = page.getByRole('row').filter({ hasText: '演示样例' })
+    const example = examples.filter({ hasText: '质量分析查询' })
+    await example.getByRole('cell', { name: '处理中', exact: true }).waitFor()
+    assert.equal(await examples.count(), 5)
+    await example.getByRole('button', { name: /^查看详情/ }).click()
+    const exampleDialog = page.getByRole('dialog', { name: /Badcase 详情/ })
+    await exampleDialog.getByText('演示样例', { exact: true }).waitFor()
+    assert.equal(await exampleDialog.getByLabel('优先级', { exact: true }).inputValue(), 'p2')
+    await exampleDialog.getByRole('button', { name: '关闭', exact: true }).click()
+    assert.equal(api.length, 0, 'The POC contact dashboard does not read the real contact inbox')
+    console.log('The isolated administrator can open the labelled contact dashboard without backend requests')
+
+    await page.getByRole('tab', { name: '数据概览', exact: true }).click()
+    await page.getByRole('tab', { name: '数据概览', exact: true, selected: true }).waitFor()
+    const demoContactsKey = prefix + 'workbench-result-contacts:v1'
+    const oldContact = { id: 'older-contact', createdAt: '2026-11-30T08:00:00.000Z', sourceLabel: '历史结果', senderName: '演示账号', creatorNames: ['示例创建者'], message: '兼容旧留言' }
+    const newContact = { ...oldContact, id: 'newer-contact', createdAt: '2026-12-01T08:00:00.000Z', sourceLabel: '新反馈结果', message: '本次口径有误', category: 'incorrect', expectedOutcome: '按当日支付时间统计' }
+    await page.evaluate(({ key, rows }) => {
+      window.__usageDashboardContactDocument = true
+      localStorage.setItem(key, JSON.stringify(rows))
+      window.dispatchEvent(new CustomEvent('workbench-result-contacts-updated', { detail: rows[1] }))
+    }, { key: demoContactsKey, rows: [oldContact, newContact] })
+    await page.getByRole('tab', { name: 'Badcase 记录', exact: true, selected: true }).waitFor()
+    assert.equal(await page.evaluate(() => window.__usageDashboardContactDocument), true, 'Contact routing preserves the active document')
+    const contacts = page.getByRole('table', { name: 'AI 助手 Badcase 记录' })
+    await contacts.getByRole('columnheader', { name: '反馈类型', exact: true }).waitFor()
+    const newRow = contacts.getByRole('row').filter({ hasText: '本次口径有误' })
+    assert.match(await contacts.locator('tbody tr').first().innerText(), /本次口径有误/)
+    await newRow.getByRole('cell', { name: '结果不准确', exact: true }).waitFor()
+    await contacts.getByRole('row').filter({ hasText: '兼容旧留言' }).getByRole('cell', { name: '未分类', exact: true }).waitFor()
+    assert.equal(await newRow.count(), 1)
+    await newRow.getByRole('button', { name: /^查看详情/ }).click()
+    await page.getByRole('dialog').getByText('按当日支付时间统计', { exact: true }).waitFor()
+    assert.equal(api.length, 0, 'Showing the saved contact never crosses the POC network boundary')
+    console.log('Feedback opens the existing dashboard contact tab, newest first, with classification and historically compatible rows')
 
     // External manual credentials retain the original real password-authentication contract.
     await page.goto(normal + '/login?loginType=external')

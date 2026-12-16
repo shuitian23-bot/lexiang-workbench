@@ -91,7 +91,7 @@ test('save keeps raw fields, positions and incomplete links and returns the pers
   assert.equal(saved.steps[0].task, '', 'placeholder/default execution text must not become a saved user field')
   assert.equal(saved.steps[0].expectedOutput, '')
   assert.deepEqual(saved.steps[0].position, { x: 320, y: 160 })
-  assert.equal(saved.steps[0].predecessorId, null)
+  assert.deepEqual(saved.steps[0].predecessorIds, [])
   assert.equal(saved.auditEvents.some(event => ['submitted', 'approved', 'published'].includes(event.type)), false)
 })
 

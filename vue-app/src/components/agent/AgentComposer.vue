@@ -4,11 +4,15 @@
     id="ai-input-area"
     :class="{
       'has-file': hasAttachments,
+      'is-roomy': roomy,
+      'is-text-only': textOnly,
       'is-sending': loading,
       'has-queue': queuedMessages.length > 0
     }"
+    @keydown.esc.exact="stopOnEscape"
   >
     <input
+      v-if="!textOnly"
       type="file"
       id="ai-file-input"
       ref="fileInputEl"
@@ -19,14 +23,22 @@
     />
     <div class="ai-input-combo">
       <div v-if="queuedMessages.length" class="ai-queue-list" id="ai-queue-list">
-        <div class="ai-queue-list-head">排队中 · {{ queuedMessages.length }}</div>
+        <div class="ai-queue-list-head" :role="textOnly ? 'status' : undefined">排队中 · {{ queuedMessages.length }}</div>
         <div v-for="(item, index) in queuedMessages" :key="item.queueId" class="ai-queue-item" :title="item.userMsg">
           <span>{{ index + 1 }}</span>
           <b>{{ item.userMsg }}</b>
+          <button
+            v-if="textOnly"
+            type="button"
+            class="ai-queue-recall"
+            :aria-label="`撤回第 ${index + 1} 条排队消息`"
+            title="撤回到输入框"
+            @click="$emit('recall', item.queueId)"
+          >撤回</button>
         </div>
       </div>
 
-      <div class="ai-scope-row" aria-label="选择提问范围">
+      <div v-if="shortcuts.length" class="ai-scope-row" aria-label="选择提问范围">
         <button type="button" class="ai-scope-arrow left" id="ai-scope-left" aria-label="向左滚动项目标签" @click="scrollShortcuts(-1)">
           <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 5-5 5 5 5"/></svg>
         </button>
@@ -97,25 +109,42 @@
       </div>
 
       <div class="ai-composer-box">
-        <button type="button" class="ai-composer-action" @click="fileInputEl?.click()" data-tooltip="上传文件" data-tooltip-placement="top" aria-label="上传文件">
+        <button v-if="!textOnly" type="button" class="ai-composer-action" @click="fileInputEl?.click()" data-tooltip="上传文件" data-tooltip-placement="top" aria-label="上传文件">
           <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 10.5 11 7a2.2 2.2 0 1 1 3.1 3.1l-5 5a3.6 3.6 0 0 1-5.1-5.1l5.5-5.5"/></svg>
         </button>
+        <span v-if="contextLabel" class="ai-composer-context">{{ contextLabel }}</span>
         <textarea
           class="ai-input"
           id="ai-input"
           ref="inputEl"
           :value="inputText"
           :placeholder="inputPlaceholder"
-          rows="1"
+          :aria-label="inputLabel || undefined"
+          :aria-describedby="textOnly ? 'expert-composer-hint' : undefined"
+          :rows="roomy ? 3 : 1"
           @input="onInput"
-          @keydown.enter.exact.prevent="$emit('send')"
+          @keydown.enter.exact="sendOnEnter"
         ></textarea>
+        <span v-if="textOnly" id="expert-composer-hint" class="expert-composer-hint">
+          <template v-if="loading">
+            <span v-if="allowQueue">回车加入队列</span>
+            <button
+              v-if="!stopMode" type="button" class="ai-queue-recall"
+              aria-label="停止当前回答" title="停止当前回答 (Esc)" @click="$emit('stop')"
+            >停止回答</button>
+            <span v-else>Esc 停止当前回答</span>
+          </template>
+          <template v-else>
+            <span>回车发送</span>
+            <span>Shift + 回车换行</span>
+          </template>
+        </span>
         <button
           class="ai-send"
           id="ai-send"
           :class="{ 'is-stop': stopMode }"
           :disabled="!loading && !canSend"
-          @click="$emit('send')"
+          @click="textOnly && stopMode ? $emit('stop') : $emit('send')"
           :data-tooltip="sendButtonTitle"
           data-tooltip-placement="top"
           data-tooltip-align="end"
@@ -129,7 +158,7 @@
         </button>
       </div>
     </div>
-    <div class="ai-composer-hint ai-composer-footer" :class="{ 'has-queue': !!queueNotice }">
+    <div v-if="!textOnly" class="ai-composer-hint ai-composer-footer" :class="{ 'has-queue': !!queueNotice }">
       <span class="ai-composer-footer__text"><template v-if="queueNotice">{{ queueNotice }}</template><template v-else>支持数据、报告、配置、知识库，<span class="ai-composer-footer__confirmation">写入前确认</span></template></span>
       <button type="button" class="ai-usage-notice-link" @click="$emit('show-usage-notice')">使用提示</button>
     </div>
@@ -170,13 +199,18 @@ const props = defineProps({
   activeShortcut: { type: String, default: '' },
   shortcuts: { type: Array, default: () => [] },
   inputPlaceholder: { type: String, default: '' },
+  inputLabel: { type: String, default: '' },
+  contextLabel: { type: String, default: '' },
+  textOnly: { type: Boolean, default: false },
+  roomy: { type: Boolean, default: false },
+  allowQueue: { type: Boolean, default: true },
   queuedMessages: { type: Array, default: () => [] },
   queueNotice: { type: String, default: '' },
   loading: { type: Boolean, default: false },
   shortcutQuery: { type: Function, required: true }
 })
 
-const emit = defineEmits(['update-input', 'send', 'send-shortcut', 'attach-file', 'clear-file', 'show-usage-notice'])
+const emit = defineEmits(['update-input', 'send', 'stop', 'recall', 'send-shortcut', 'attach-file', 'clear-file', 'show-usage-notice'])
 
 const inputEl = ref(null)
 const fileInputEl = ref(null)
@@ -185,23 +219,44 @@ const previewOpen = ref(false)
 const previewFile = ref(null)
 
 const attachmentItems = computed(() => {
+  if (props.textOnly) return []
   if (props.attachedFiles?.length) return props.attachedFiles
   return props.attachedFile ? [props.attachedFile] : []
 })
 const hasAttachments = computed(() => attachmentItems.value.length > 0)
 const canSend = computed(() => !!props.inputText.trim() || hasAttachments.value)
-const stopMode = computed(() => props.loading && !canSend.value)
+const stopMode = computed(() => props.loading && (!props.allowQueue || !canSend.value))
 const sendButtonTitle = computed(() => {
   if (stopMode.value) return '停止当前回答'
   if (props.loading) return '加入队列'
   return canSend.value ? '发送' : '请输入内容后发送'
 })
 
-watch(() => props.inputText, () => nextTick(autoResize))
+watch([() => props.inputText, () => props.roomy], () => nextTick(autoResize))
 watch(attachmentItems, (files) => {
   previewOpen.value = false
   if (previewFile.value && !files.includes(previewFile.value)) previewFile.value = null
 })
+
+function focusInput() {
+  inputEl.value?.focus()
+}
+
+defineExpose({ focusInput })
+
+function sendOnEnter(event) {
+  if (event.isComposing || event.keyCode === 229) return
+  event.preventDefault()
+  if ((props.textOnly && !canSend.value) || (props.loading && !props.allowQueue)) return
+  emit('send')
+}
+
+function stopOnEscape(event) {
+  if (!props.textOnly || !props.loading || event.isComposing || event.keyCode === 229 || event.repeat) return
+  event.preventDefault()
+  event.stopPropagation()
+  emit('stop')
+}
 
 function onInput(event) {
   emit('update-input', event.target.value)
@@ -211,7 +266,7 @@ function onInput(event) {
 function autoResize() {
   const el = inputEl.value
   if (!el) return
-  const maxHeight = 76
+  const maxHeight = Number.parseFloat(getComputedStyle(el).maxHeight) || 76
   el.style.height = 'auto'
   const nextHeight = Math.min(el.scrollHeight, maxHeight)
   el.style.height = nextHeight + 'px'
@@ -272,6 +327,92 @@ function readFileAsDataUrl(file) {
 </script>
 
 <style scoped>
+#ai-input-area.is-roomy .ai-input {
+  min-height: 84px !important;
+  max-height: 168px !important;
+  overflow-y: auto;
+}
+
+@container (max-width: 479px) {
+  #ai-input-area.is-roomy .ai-input {
+    min-height: 64px !important;
+    max-height: 136px !important;
+  }
+}
+
+.ai-composer-context {
+  flex: none;
+  margin-inline-start: var(--space-2, 8px);
+  padding: var(--space-1, 4px) var(--space-2, 8px);
+  border-radius: var(--radius-md, 8px);
+  background: var(--color-primary-subtle);
+  color: var(--color-primary);
+  font-size: var(--text-xs, 12px);
+  white-space: nowrap;
+}
+
+#ai-input-area.is-text-only .ai-composer-box {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  row-gap: var(--space-1, 4px);
+}
+
+#ai-input-area.is-text-only .ai-input {
+  grid-area: 1 / 1 / 2 / -1;
+  min-width: 0;
+  width: 100%;
+  padding-inline: var(--space-2, 8px) !important;
+}
+
+.expert-composer-hint {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0 var(--space-3, 12px);
+  grid-column: 2;
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs, 12px);
+}
+
+@container (max-width: 479px) {
+  .expert-composer-hint > span { display: none; }
+  .ai-composer-context { max-width: 52cqw; overflow: hidden; text-overflow: ellipsis; }
+}
+
+#ai-input-area.is-text-only .ai-queue-list {
+  max-height: min(124px, 16vh);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+#ai-input-area.is-text-only .ai-queue-item {
+  grid-template-columns: 18px minmax(0, 1fr) auto !important;
+  align-items: center !important;
+  flex: none;
+}
+
+#ai-input-area.is-text-only .ai-queue-item b {
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: 1 !important;
+}
+
+.ai-queue-recall {
+  padding: var(--space-1, 4px) var(--space-2, 8px);
+  border: 0;
+  border-radius: var(--radius-sm, 4px);
+  background: transparent;
+  color: var(--color-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.ai-queue-recall:hover,
+.ai-queue-recall:focus-visible {
+  background: var(--color-primary-subtle);
+}
+
 .ai-composer-hint.ai-composer-footer {
   display: flex;
   flex-wrap: wrap;

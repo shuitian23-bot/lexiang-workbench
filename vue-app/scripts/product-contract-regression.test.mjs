@@ -104,7 +104,8 @@ test('AI replies hide seed debug content and retain answer feedback', async () =
   assert.match(messages, /stripSeedDebugBlocks/)
   assert.match(messages, /ai-reply-feedback/)
   assert.match(messages, /有帮助/)
-  assert.match(messages, /没帮助/)
+  assert.match(messages, /联系创建者/)
+  assert.doesNotMatch(messages, /没帮助/)
   assert.match(aiStore, /_stripSeedDebugBlocks/)
 })
 
@@ -155,7 +156,8 @@ test('account workspace separates creation and management rows responsively', as
   const narrowStyles = css.slice(narrowStylesStart, narrowStylesEnd)
 
   assert.equal((footer.match(/account-hub-card-create/g) ?? []).length, 2)
-  assert.equal((footer.match(/account-hub-card-manage/g) ?? []).length, 4)
+  assert.equal((footer.match(/account-hub-card-manage/g) ?? []).length, 5)
+  assert.match(footer, /@click="\$emit\('open-onboarding'\)"[\s\S]*?<b>新手指引<\/b>/)
   assert.match(footer, /@click="\$emit\('open-usage-dashboard'\)"[\s\S]*?<b>Skill使用数据看板<\/b>/)
   assert.doesNotMatch(footer, /open-usage-creators/)
   assert.match(footer, /account-hub-card-log/)
@@ -271,9 +273,12 @@ test('Skill Hub package view has independent filters, compact rows, details, and
   assert.match(view, /packageItem\.version/)
   assert.match(view, /packageItem\.updatedAt/)
   assert.match(view, /packageItem\.steps\.length/)
-  assert.match(view, /固定版本\s*\{\{ step\.pinnedVersion \}\}/)
-  assert.match(view, /条件文本/)
-  assert.match(view, /来源菜单/)
+  const graph = await source('../src/views/agent/ScenarioGraphSummary.vue')
+  assert.match(view, /<ScenarioGraphSummary :steps="packageDetailItem.steps"/)
+  assert.match(graph, /最新发布版本\s*\{\{ step\.currentPublishedVersion \|\| step\.pinnedVersion \}\}/)
+  assert.doesNotMatch(graph, /当前发布版本|固定版本/, 'package details show only one latest published Skill version')
+  assert.match(graph, /step.kind === 'conditional'/)
+  assert.match(graph, /来源菜单/)
   assert.match(view, /技能包永不提权/)
   assert.match(view, /packageDependencyExplanation\(packageDetailItem\)/)
   assert.match(view, /packageDetailItem\.auditEvents/)
@@ -467,7 +472,7 @@ test('portal home balances its work cards against the actual content slot', asyn
   )
 })
 
-test('sidebar starts expanded and only applies responsive collapse after a real resize', async () => {
+test('desktop sidebar keeps its initial preference; compact-window entry is handled by the shell', async () => {
   const sidebar = await source('../src/components/shell/sidebar/WorkbenchSidebar.vue')
 
   assert.match(sidebar, /window\.addEventListener\('resize',\s*_onResize\)/)

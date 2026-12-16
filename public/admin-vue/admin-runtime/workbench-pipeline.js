@@ -334,7 +334,6 @@ PAGE_RENDERERS['pipeline.monitor'] = () => `
       <div style="display:flex;gap:8px;padding:0 16px 16px;flex-wrap:wrap">
         <button class="btn btn-primary" onclick="pipelineAction('monitor/start')" id="pl-btn-monitor">启动监控</button>
         <button class="btn btn-secondary" onclick="pipelineAction('batch')" id="pl-btn-batch">批量处理</button>
-        <button class="btn btn-primary" style="background:var(--green)" onclick="pipelineAction('start')" id="pl-btn-pipeline">启动流水线</button>
         <button class="btn btn-secondary" style="color:var(--red);border-color:var(--red)" onclick="pipelineAction('monitor/stop')" id="pl-btn-stop">停止</button>
       </div>
     </div>
@@ -380,6 +379,33 @@ PAGE_RENDERERS['pipeline.monitor'] = () => `
       <div id="mon-table" style="overflow-x:auto"></div>
     </div>
   `;
+
+// POC 正式入口：定时任务运行记录与操作审计。旧目录控制仅保留兼容代码，不在页面展示。
+PAGE_RENDERERS['pipeline.monitor'] = () => `
+  <div style="max-width:calc(100vw - 140px);min-width:0">
+  <div class="page-header">
+    <div><div class="page-title">任务监控</div><div class="page-desc">数据库取数、配置同步、分类与统计发布</div></div>
+    <div style="display:flex;gap:8px">
+      <button class="btn btn-secondary" onclick="loadScheduledJobStatus()">刷新</button>
+      <button class="btn btn-secondary" onclick="switchPage('pipeline.annotate')">← 返回看板</button>
+    </div>
+  </div>
+  <div class="kpi-grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));margin-bottom:16px">
+    <div class="kpi-card highlight"><div class="kpi-label">任务接入状态</div><div class="kpi-value" style="font-size:16px" id="mon-connect">读取中</div></div>
+    <div class="kpi-card"><div class="kpi-label">最近成功</div><div class="kpi-value" style="font-size:16px" id="mon-last-success">--</div></div>
+    <div class="kpi-card"><div class="kpi-label">数据覆盖至</div><div class="kpi-value" style="font-size:16px" id="mon-coverage">--</div></div>
+    <div class="kpi-card"><div class="kpi-label">失败运行</div><div class="kpi-value" style="font-size:20px;color:var(--red)" id="mon-failed">--</div></div>
+  </div>
+  <div class="card" style="margin-bottom:16px">
+    <div class="card-header"><div class="card-title">定时任务运行记录</div></div>
+    <div id="mon-jobs" role="status" style="padding:16px;color:var(--text-tertiary)">加载中...</div>
+  </div>
+  <div class="card" id="mon-audit-card">
+    <div class="card-header"><div class="card-title">操作日志</div></div>
+    <div id="mon-audit" role="status" style="padding:16px;color:var(--text-tertiary)">加载中...</div>
+  </div>
+  </div>
+`;
 
 // ─────────────── 质量分析 ───────────────
 PAGE_RENDERERS['pipeline.quality'] = () => `
@@ -1255,7 +1281,6 @@ async function pipelineAnnotate(file) {
 
   const fd = new FormData();
   fd.append('file', file);
-  if (typeof USER_ID !== 'undefined') fd.append('user_id', USER_ID);
 
   try {
     const res = await fetch('/api/pipeline/classify', { method: 'POST', body: fd });
@@ -1352,8 +1377,9 @@ async function cancelAnnoTask() {
   if (!_annoTaskId || !_annoRunning) return;
   if (!confirm('确定要取消当前标注任务吗？')) return;
   try {
-    await fetch('/api/pipeline/classify/' + _annoTaskId + '/cancel', { method: 'POST' });
-  } catch (e) {}
+    const res = await fetch('/api/pipeline/classify/' + _annoTaskId + '/cancel', { method: 'POST' });
+    if (!res.ok) { _showToast('取消失败，请刷新任务状态', 'error'); return; }
+  } catch (e) { _showToast('取消失败，请刷新任务状态', 'error'); return; }
   clearInterval(_annoPollTimer); _annoPollTimer = null;
   _annoRunning = false;
   _saveAnnoState();
@@ -1375,9 +1401,9 @@ function _renderTaskCancelled() {
   if (progressEta) progressEta.textContent = '';
   if (progressBar) progressBar.style.background = 'var(--orange)';
 
-  // 取消按钮改为"继续任务"
+  // 取消后可创建新的运行记录
   if (cancelBtn) {
-    cancelBtn.textContent = '继续任务';
+    cancelBtn.textContent = '重试任务';
     cancelBtn.style.color = 'var(--primary)';
     cancelBtn.style.borderColor = 'var(--primary)';
     cancelBtn.onclick = () => { _restartAnnoTask(); };
@@ -1396,13 +1422,14 @@ async function _restartAnnoTask() {
       if (cancelBtn) { cancelBtn.textContent = '重新上传'; cancelBtn.onclick = () => { document.getElementById('task-upload').click(); }; cancelBtn.disabled = false; }
       return;
     }
+    _annoTaskId = data.task_id;
     _annoRunning = true;
     _annoStartTime = Date.now();
     _saveAnnoState();
     _startPolling();
     _renderTaskRunning(_annoTaskId, _annoFilename);
   } catch (e) {
-    if (cancelBtn) { cancelBtn.textContent = '继续任务'; cancelBtn.disabled = false; }
+    if (cancelBtn) { cancelBtn.textContent = '重试任务'; cancelBtn.disabled = false; }
   }
 }
 
@@ -1529,6 +1556,17 @@ async function _loadDoneTask(taskId) {
 
 // 页面切换时渲染任务页面的钩子
 function _initTaskPage() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('lexiang_running_task') || 'null');
+    if (saved?.taskId && saved.running && saved.taskId !== _annoTaskId) {
+      _annoTaskId = saved.taskId;
+      _annoFilename = saved.filename || '';
+      _annoRunning = true;
+      _annoStartTime = Date.now();
+      _annoVisitedResult = false;
+      _startPolling();
+    }
+  } catch (e) {}
   if (_annoRunning) {
     // 有运行中的任务，显示进度
     _renderTaskRunning(_annoTaskId, _annoFilename);
@@ -1577,9 +1615,12 @@ async function loadTaskHistory() {
   list.innerHTML = '<div style="padding:12px;color:var(--text-tertiary);text-align:center">加载中...</div>';
 
   try {
-    let url = '/api/pipeline/classify/tasks';
-    if (typeof USER_ID !== 'undefined' && USER_ID) url += '?user_id=' + encodeURIComponent(USER_ID);
-    const res = await fetch(url);
+    const preview = new URLSearchParams(location.search).get('localQueryPreview') === '1' ? '?localQueryPreview=1' : '';
+    const res = await fetch('/api/pipeline/classify/tasks' + preview);
+    if (!res.ok) {
+      const detail = await res.json().catch(() => ({}));
+      throw new Error(detail.error || '任务记录读取失败');
+    }
     const data = await res.json();
     _historyTasks = data.tasks || [];
     _historyPage = 1;
@@ -1612,16 +1653,16 @@ function _renderHistoryPage() {
     '<tr><th style="text-align:left;padding:10px;color:var(--text-tertiary);font-size:11px;border-bottom:1px solid var(--border-light)">文件名</th><th style="padding:10px;color:var(--text-tertiary);font-size:11px;border-bottom:1px solid var(--border-light);text-align:center">数据量</th><th style="padding:10px;color:var(--text-tertiary);font-size:11px;border-bottom:1px solid var(--border-light);text-align:center">状态</th><th style="padding:10px;color:var(--text-tertiary);font-size:11px;border-bottom:1px solid var(--border-light);text-align:center">时间</th><th style="padding:10px;color:var(--text-tertiary);font-size:11px;border-bottom:1px solid var(--border-light);text-align:right">操作</th></tr>' +
     page.map(t => {
       const statusColor = t.status === 'done' ? 'var(--green)' : t.status === 'error' ? 'var(--red)' : 'var(--orange)';
-      const statusLabel = t.status === 'done' ? '完成' : t.status === 'error' ? '失败' : '进行中';
+      const statusLabel = ({ done: '完成', error: '失败', cancelled: '已取消', interrupted: '已中断', running: '进行中' })[t.status] || t.status;
       const time = t.created_at ? t.created_at.slice(0, 16).replace('T', ' ') : '--';
       const totalVal = t.total != null ? fmtNum(t.total) : '--';
       const btns = [];
       if (t.status === 'done') {
         btns.push('<span style="color:var(--primary);cursor:pointer;font-size:11px" onclick="viewTaskResult(\'' + t.task_id + '\')">查看</span>');
-        btns.push('<span style="color:var(--primary);cursor:pointer;font-size:11px;margin-left:8px" onclick="downloadTaskResult(\'' + t.task_id + '\')">下载</span>');
+        if (t.download_available) btns.push('<span style="color:var(--primary);cursor:pointer;font-size:11px;margin-left:8px" onclick="downloadTaskResult(\'' + t.task_id + '\')">下载</span>');
       }
       return '<tr>' +
-        '<td style="padding:10px;border-bottom:1px solid var(--border-light);max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + (t.filename || '') + '">' + (t.filename || '--') + '</td>' +
+        '<td style="padding:10px;border-bottom:1px solid var(--border-light);max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + _pipelineEscape(t.filename || '') + '">' + _pipelineEscape(t.filename || '--') + '</td>' +
         '<td style="padding:10px;border-bottom:1px solid var(--border-light);text-align:center">' + totalVal + '</td>' +
         '<td style="padding:10px;border-bottom:1px solid var(--border-light);text-align:center;color:' + statusColor + '">' + statusLabel + '</td>' +
         '<td style="padding:10px;border-bottom:1px solid var(--border-light);text-align:center;font-size:11px;color:var(--text-tertiary)">' + time + '</td>' +
@@ -1701,6 +1742,16 @@ function renderAnnotateResult(result) {
   if (typeof _lastAnnoResult !== 'undefined') _lastAnnoResult = result;
   const resultEl = document.getElementById('task-result');
   resultEl.style.display = 'block';
+  if (result.taxonomy === 'scene/scene2/scene3') {
+    document.getElementById('task-kpi-grid').innerHTML = `<div class="kpi-card"><div class="kpi-label">五场景标注 Query</div><div class="kpi-value" style="color:var(--primary)">${fmtNum(result.total || 0)}</div></div>`;
+    resultEl.querySelectorAll(':scope > .grid-2').forEach(el => { el.style.display = 'none'; });
+    resultEl.querySelectorAll('.scene-result-note').forEach(el => el.remove());
+    const note = document.createElement('p');
+    note.className = 'scene-result-note';
+    note.textContent = '结果文件包含 scene、scene2、scene3 和分类审计字段，请下载查看。';
+    resultEl.prepend(note);
+    return;
+  }
 
   // KPI: 总数、用户数、对话数
   const kpiGrid = document.getElementById('task-kpi-grid');
@@ -1862,6 +1913,50 @@ async function pipelineFilter(files) {
 
 // ===== 监控看板 =====
 
+function _pipelineEscape(value) {
+  return String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
+}
+
+async function loadScheduledJobStatus() {
+  const connect = document.getElementById('mon-connect');
+  const jobs = document.getElementById('mon-jobs');
+  const audit = document.getElementById('mon-audit');
+  if (!connect || !jobs) return;
+  try {
+    const preview = new URLSearchParams(location.search).get('localQueryPreview') === '1' ? '?localQueryPreview=1' : '';
+    const response = await fetch('/api/pipeline/jobs' + preview);
+    if (response.status === 401) throw new Error('请先登录工作台查看任务记录');
+    if (!response.ok) throw new Error('任务状态读取失败');
+    const data = await response.json();
+    const runs = data.runs || [];
+    connect.textContent = data.connected ? '已接入' : '未接入';
+    const successful = runs.filter(run => run.status === 'success');
+    const latest = successful.sort((a, b) => String(b.finished_at || '').localeCompare(String(a.finished_at || '')))[0];
+    document.getElementById('mon-last-success').textContent = latest?.finished_at ? new Date(latest.finished_at).toLocaleString() : '--';
+    document.getElementById('mon-coverage').textContent = latest?.coverage_date || '--';
+    document.getElementById('mon-failed').textContent = data.connected ? runs.filter(run => run.status === 'failed').length : '--';
+    if (!data.connected) jobs.textContent = data.message || '定时任务运行记录尚未接入。';
+    else if (!runs.length) jobs.textContent = '已接入运行记录，暂无任务执行数据。';
+    else jobs.innerHTML = '<div style="overflow-x:auto"><table><thead><tr><th>任务</th><th>运行 ID</th><th>状态</th><th>数据覆盖</th><th>结束时间</th><th>处理／失败／跳过</th><th>错误原因</th></tr></thead><tbody>' + runs.map(run => '<tr>' +
+      '<td>' + _pipelineEscape(run.job) + '</td><td>' + _pipelineEscape(run.run_id) + '</td><td>' + _pipelineEscape(run.status) + '</td>' +
+      '<td>' + _pipelineEscape(run.coverage_date || '--') + '</td><td>' + _pipelineEscape(run.finished_at || '--') + '</td>' +
+      '<td>' + _pipelineEscape([run.processed ?? '--', run.failed ?? '--', run.skipped ?? '--'].join(' / ')) + '</td>' +
+      '<td>' + _pipelineEscape(run.error || '--') + '</td></tr>').join('') + '</tbody></table></div>';
+  } catch (error) { connect.textContent = '无法读取'; jobs.textContent = error.message; }
+  if (!audit) return;
+  try {
+    const preview = new URLSearchParams(location.search).get('localQueryPreview') === '1' ? '&localQueryPreview=1' : '';
+    const response = await fetch('/api/pipeline/audit?limit=50' + preview);
+    if (response.status === 403) { audit.textContent = '操作日志仅管理员可查看。'; return; }
+    if (!response.ok) throw new Error('操作日志读取失败');
+    const auditData = await response.json();
+    if (auditData.preview) { audit.textContent = '本地预览未接入真实操作日志。'; return; }
+    const events = auditData.events || [];
+    audit.innerHTML = events.length ? '<div style="overflow-x:auto"><table><thead><tr><th>时间</th><th>操作人</th><th>动作</th><th>任务 ID</th><th>结果</th></tr></thead><tbody>' +
+      events.map(event => '<tr><td>' + _pipelineEscape(event.at) + '</td><td>' + _pipelineEscape(event.actor) + '</td><td>' + _pipelineEscape(event.action) + '</td><td>' + _pipelineEscape(event.target_id) + '</td><td>' + _pipelineEscape(event.outcome) + '</td></tr>').join('') + '</tbody></table></div>' : '暂无操作日志。';
+  } catch (error) { audit.textContent = error.message; }
+}
+
 async function loadMonitorStatus() {
   try {
     const res = await fetch('/health');
@@ -1903,7 +1998,7 @@ document.addEventListener('page-change', function(e) {
   const pageId = e.detail;
   if (pageId !== 'pipeline.monitor') pipelinePollStop();
   if (pageId === 'pipeline.annotate') setTimeout(initDashboard, 200);
-  else if (pageId === 'pipeline.monitor') setTimeout(loadMonitorStatus, 100);
+  else if (pageId === 'pipeline.monitor') setTimeout(loadScheduledJobStatus, 100);
   else if (pageId === 'pipeline.stats') setTimeout(loadPipelineHistory, 100);
   else if (pageId === 'pipeline.task') setTimeout(_initTaskPage, 100);
   else if (pageId === 'pipeline.quality') { setTimeout(function(){ if (typeof qualityRefresh === 'function') qualityRefresh(); }, 500); }
@@ -1917,7 +2012,7 @@ document.addEventListener('page-change', function(e) {
     _orig(pageId);
     if (pageId !== 'pipeline.monitor') pipelinePollStop();
     if (pageId === 'pipeline.annotate') setTimeout(initDashboard, 200);
-    else if (pageId === 'pipeline.monitor') setTimeout(loadMonitorStatus, 100);
+    else if (pageId === 'pipeline.monitor') setTimeout(loadScheduledJobStatus, 100);
     else if (pageId === 'pipeline.stats') setTimeout(loadPipelineHistory, 100);
     else if (pageId === 'pipeline.task') setTimeout(_initTaskPage, 100);
 	  else if (pageId === 'pipeline.quality') setTimeout(function(){ if(typeof qualityRefresh==='function') qualityRefresh(); }, 100);
@@ -1929,7 +2024,7 @@ if (typeof HIDDEN_PAGES !== 'undefined') {
   HIDDEN_PAGES['pipeline.task'] = { label: '标注任务', group: '数据流水线' };
   HIDDEN_PAGES['pipeline.stats'] = { label: '统计分析', group: '数据流水线' };
   HIDDEN_PAGES['pipeline.filter'] = { label: '口令过滤', group: '数据流水线' };
-  HIDDEN_PAGES['pipeline.monitor'] = { label: '监控看板', group: '数据流水线' };
+  HIDDEN_PAGES['pipeline.monitor'] = { label: '任务监控', group: '数据流水线' };
 }
 
 // ===== Pipeline 自动化控制 =====
@@ -1996,7 +2091,7 @@ async function pipelineRefreshState() {
     if (logEl) {
       const logs = s.log || [];
       if (logs.length) {
-        logEl.innerHTML = logs.map(l => '<div>' + l + '</div>').join('');
+        logEl.replaceChildren(...logs.map(l => { const row = document.createElement('div'); row.textContent = l; return row; }));
         logEl.scrollTop = logEl.scrollHeight;
       } else {
         logEl.innerHTML = '<div style="color:var(--text-tertiary)">暂无日志</div>';

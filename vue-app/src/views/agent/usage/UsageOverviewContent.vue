@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import SectionHeader from '@/components/content/SectionHeader.vue'
 import UsageActivityOverview from './UsageActivityOverview.vue'
+import UsageBadcaseOverview from './UsageBadcaseOverview.vue'
 import UsageMetricOverview from './UsageMetricOverview.vue'
 import UsageOverviewRankings from './UsageOverviewRankings.vue'
 import UsageCreatorRankings from './UsageCreatorRankings.vue'
@@ -10,7 +11,7 @@ import { getDailyPeriodOverview, getSamplePeriodOverview } from '@/domain/usageO
 import { getDailyOverview, getDailyAnalysis, USAGE_DAILY_START_DATE } from '@/domain/usageDailyReport.js'
 import { getUsageReport, getUsageAnalysis } from '@/domain/usageDashboard.js'
 
-const props = defineProps<{ source: 'daily' | 'sample'; startDate: string; endDate: string; allowGlobal: boolean; currentCreatorId?: string | null }>()
+const props = defineProps<{ source: 'daily' | 'sample'; startDate: string; endDate: string; allowGlobal: boolean; showBadcase?: boolean; currentCreatorId?: string | null }>()
 const emit = defineEmits<{ 'open-skill': [id: string]; 'open-creator': [id: string]; 'view-skills': []; 'view-creators': [] }>()
 const sourceLabel = computed(() => props.source === 'daily' ? '邮件日报快照' : '虚构样例数据')
 const periodModel = computed(() => (props.source === 'daily' ? getDailyPeriodOverview : getSamplePeriodOverview)({ startDate: props.startDate, endDate: props.endDate }))
@@ -77,6 +78,7 @@ function openCreator(id: string) { if (props.allowGlobal || id === props.current
         <SectionHeader title="Skill数量与质量" description="总量为截止日线上开启的 Skill 数；新增、调用与执行情况按所选周期统计，用户反馈单独展示" />
         <UsageMetricOverview :model="periodModel" :metrics="skillMetrics" :source-label="sourceLabel" />
       </section>
+      <UsageBadcaseOverview v-if="showBadcase" />
     </template>
     <p v-if="source === 'daily' && 'quality' in analysis && analysis.quality.detailCoveragePartial" class="usage-overview-note" data-flow-role="notice">所选周期包含未提供 Skill 明细的日期。被调用 Skill 数、Skill 调用率和好评率暂不计算完整周期值；排行榜只使用已有明细，未覆盖日期不作零调用。</p>
     <section class="usage-ranking-section" aria-label="排行榜">
@@ -88,8 +90,9 @@ function openCreator(id: string) { if (props.allowGlobal || id === props.current
 </template>
 
 <style scoped>
-.usage-overview-content { display: grid; gap: var(--space-6, 24px); min-width: 0; }
+.usage-overview-content { display: grid; gap: var(--space-4, 16px); min-width: 0; }
 .usage-overview-section { display: grid; align-content: start; gap: var(--space-4, 16px); min-width: 0; padding: var(--space-4, 16px); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-lg); background: var(--color-surface); }
 .usage-ranking-section { display: grid; gap: var(--space-4, 16px); min-width: 0; }
+.usage-ranking-section > .content-section-header { padding-inline: var(--space-4, 16px); }
 .usage-overview-note { margin: 0; color: var(--color-text-secondary); font-size: var(--text-xs, 12px); line-height: 1.65; }
 </style>

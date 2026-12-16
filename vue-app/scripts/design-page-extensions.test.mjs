@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -23,6 +23,15 @@ const detailsPage = {
   remainingStates: ['本次统计查询和响应式交互验收待完成；真实订单及积分数据未接入'],
 }
 
+function copyTree(source, destination) {
+  mkdirSync(destination, { recursive: true })
+  for (const entry of readdirSync(source, { withFileTypes: true })) {
+    const from = join(source, entry.name), to = join(destination, entry.name)
+    if (entry.isDirectory()) copyTree(from, to)
+    else copyFileSync(from, to)
+  }
+}
+
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), 'design-page-extensions-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
@@ -30,10 +39,10 @@ function fixture(t) {
   const skill = join(root, 'skill/portal-workbench-ui-0914')
   mkdirSync(join(app, 'scripts'), { recursive: true })
   for (const file of ['design-baseline.lock.json', 'design-skill.guard.json', 'scripts/verify-design-skill.mjs', 'scripts/design-page-extensions.mjs']) {
-    if (existsSync(join(appRoot, file))) cpSync(join(appRoot, file), join(app, file))
+    if (existsSync(join(appRoot, file))) copyFileSync(join(appRoot, file), join(app, file))
   }
-  cpSync(join(appRoot, 'src'), join(app, 'src'), { recursive: true })
-  cpSync(join(appRoot, '../skill/portal-workbench-ui-0914'), skill, { recursive: true })
+  copyTree(join(appRoot, 'src'), join(app, 'src'))
+  copyTree(join(appRoot, '../skill/portal-workbench-ui-0914'), skill)
   register({ app }, [page])
   const env = { ...process.env }
   delete env.PORTAL_WORKBENCH_UI_SKILL_DIR
@@ -165,7 +174,7 @@ test('external metadata cannot provide the executable checker for a registered e
   const f = fixture(t)
   const external = join(f.root, 'external')
   mkdirSync(join(external, 'scripts'), { recursive: true })
-  cpSync(join(f.skill, 'skill.meta.json'), join(external, 'skill.meta.json'))
+  copyFileSync(join(f.skill, 'skill.meta.json'), join(external, 'skill.meta.json'))
   writeFileSync(join(external, 'scripts/check-consistency.mjs'), "throw new Error('EXTERNAL_MUST_NOT_RUN')")
   f.env.PORTAL_WORKBENCH_UI_SKILL_DIR = external
   const result = run(f)
@@ -179,7 +188,15 @@ test('a symlink in the bundled Skill cannot execute an external checker', t => {
   writeFileSync(external, "throw new Error('EXTERNAL_MUST_NOT_RUN')")
   const checker = join(f.skill, 'scripts/check-consistency.mjs')
   rmSync(checker)
-  symlinkSync(external, checker)
+  try {
+    symlinkSync(external, checker)
+  } catch (error) {
+    if (error.code === 'EPERM') {
+      t.skip('当前 Windows 环境禁止创建符号链接')
+      return
+    }
+    throw error
+  }
   const result = run(f)
   assert.notEqual(result.status, 0, result.output)
   assert.match(result.output, /符号链接/)

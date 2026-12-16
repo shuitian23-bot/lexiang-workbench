@@ -93,14 +93,14 @@ function assertLinkedSteps(steps) {
   assert.equal(steps.length, 2)
   assert.deepEqual(steps.map(step => step.skillId), skillIds)
   assert.deepEqual(steps.map(step => step.pinnedVersion), ['v1.0.0', 'v1.2.0'])
-  assert.equal(steps[0].predecessorId, null)
-  assert.equal(steps[1].predecessorId, steps[0].id)
+  assert.deepEqual(steps[0].predecessorIds, [])
+  assert.deepEqual(steps[1].predecessorIds, [steps[0].id])
   assert.equal(new Set(steps.map(step => step.id)).size, 2)
   assert.ok(steps.every(step => step.required && step.kind === 'required'))
   assert.ok(steps[0].expectedOutput.trim())
   assert.equal(steps[1].expectedOutput, '', 'missing output requirements select incomplete mock feedback')
   assert.ok(steps[0].task.trim())
-  assert.equal(steps[1].task, '', 'empty tasks remain placeholders and inherit the published task during execution')
+  assert.ok(steps[1].task.trim(), 'each trial node needs an explicitly configured task')
   assert.ok(steps.every(step => !step.requiresApproval && !step.requiresConfirmation))
   assert.ok(steps.every(step => Number.isFinite(step.position?.x) && Number.isFinite(step.position?.y)))
 }
@@ -115,8 +115,10 @@ test('ordinary additions keep empty inputs, snapshot permissions, and preserve e
   const before = copy(props.modelValue)
   composer.addSkill(skillIds[0], { x: 200, y: 240 })
   await nextTick()
-  assert.equal(events.length, 1)
-  assert.deepEqual(copy(props.modelValue), before)
+  assert.equal(events.length, 2)
+  assert.equal(props.modelValue.length, 2, 'one Skill may have separate node instances')
+  assert.notEqual(props.modelValue[0].id, props.modelValue[1].id)
+  assert.deepEqual(copy(props.modelValue[0]), before[0])
   const sourcePermissions = props.skills.find(skill => skill.id === skillIds[0]).permissions
   props.modelValue[0].permissions.menu.push('test-only-mutation')
   assert.equal(sourcePermissions.menu.includes('test-only-mutation'), false, 'a node must snapshot catalog permissions')
@@ -163,6 +165,9 @@ async function startLinkedTrial(current) {
     task: '查询职场 A 本周员工认证状态，汇总已认证和待补充材料的人数。',
     expectedOutput: '输出已认证和待补充材料的人数，供下一节点分析。',
   })
+  await nextTick()
+  composer.selectStep(create.chain.value[1].id)
+  composer.updateSelectedStep({ task: '分析已认证职场人群的经营表现并给出运营建议。' })
   await nextTick()
   assertLinkedSteps(current.create.chain.value)
   current.create.goNext()
@@ -228,7 +233,7 @@ test('linked nodes retain repair guidance while editing and use complete feedbac
   const fresh = flow()
   await startLinkedTrial(fresh)
   assert.deepEqual(fresh.create.testReport.value.nodes.map(node => node.status), ['completed', 'blocked'], 'a fresh creation must repeat the same failure and repair experience')
-  assert.equal(fresh.create.chain.value[1].task, '')
+  assert.ok(fresh.create.chain.value[1].task.trim())
 })
 
 test('linked nodes can retry unchanged with complete data and a fresh creation restores the initial mixed fixture', async () => {

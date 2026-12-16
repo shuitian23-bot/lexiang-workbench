@@ -1,3 +1,4 @@
+import { cloneScenarioBranchDecision, type ScenarioBranchDecision } from '../domain/scenarioBranchDecision.js'
 import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 import {
@@ -7,6 +8,8 @@ import {
   evaluatePackageHealth,
   evaluateRuntimeAccess as evaluateScenarioRuntimeAccess,
   rebuildDraftFromCatalog,
+  refreshScenarioDraftToLatest,
+  getScenarioWorkflowScopeReasons,
   publishScenarioPackage,
   submitScenarioPackage,
   rejectScenarioPackage,
@@ -59,6 +62,7 @@ export interface ScenarioPinnedStep {
   menu: string
   pinnedVersion: string
   currentPublishedVersion: string
+  hasNewerPublishedVersion?: boolean
   kind: ScenarioStepKind
   condition?: string
   task?: string
@@ -69,7 +73,9 @@ export interface ScenarioPinnedStep {
   requiresConfirmation?: boolean
   requiresApproval?: boolean
   predecessorId?: string | null
+  predecessorIds?: string[]
   position?: { x: number; y: number }
+  branchDecision?: ScenarioBranchDecision
   dependencyState: ScenarioDependencyState
   permissions: ScenarioSkillPermissionSnapshot
 }
@@ -92,6 +98,7 @@ export interface ScenarioPackageAuditEvent {
 export interface ScenarioSkillPackage {
   id: string
   name: string
+  englishName?: string
   description: string
   targetAudience: string
   ownerId: string
@@ -120,6 +127,7 @@ export interface ScenarioSkillPackage {
 export interface ScenarioSkillPackageDraft {
   id: string
   name: string
+  englishName?: string
   description: string
   targetAudience: string
   ownerId: string
@@ -258,12 +266,13 @@ function createSeedScenarioPackages(selectableSkills: ScenarioSelectableSkill[],
   }
   const certification = createPinnedScenarioStep(
     findSelectableSkill('employee-certification-insight'),
-    { id: 'workplace-certification', required: true }
+    { id: 'workplace-certification', required: true, task: findSelectableSkill('employee-certification-insight').description || '使用职场认证状态查询完成本节点任务' }
   ) as ScenarioPinnedStep
   const operations = createPinnedScenarioStep(
     { ...findSelectableSkill('workplace-segment-operations'), version: 'v1.1.0', online: 'v1.1.0', description: undefined, inputDescription: '', outputDescription: '' },
     {
       id: 'workplace-segment-operations',
+      task: '使用职场人群经营分析完成本节点任务',
       required: true,
       currentPublishedVersion: 'v1.2.0',
       dependencyState: 'update_available'
@@ -273,6 +282,7 @@ function createSeedScenarioPackages(selectableSkills: ScenarioSelectableSkill[],
     findSelectableSkill('enterprise-customer-followup'),
     {
       id: 'enterprise-customer-followup',
+      task: findSelectableSkill('enterprise-customer-followup').description || '使用企业客户跟进建议完成本节点任务',
       kind: 'conditional',
       condition: '当认证人群需要企业客户服务时',
       required: false
@@ -281,7 +291,7 @@ function createSeedScenarioPackages(selectableSkills: ScenarioSelectableSkill[],
   const steps = [certification, operations, enterpriseFollowup]
   const reviewSteps = [
     certification,
-    createPinnedScenarioStep(findSelectableSkill('workplace-segment-operations'), { id: operations.id, required: true }) as ScenarioPinnedStep,
+    createPinnedScenarioStep(findSelectableSkill('workplace-segment-operations'), { id: operations.id, required: true, task: findSelectableSkill('workplace-segment-operations').description || '使用职场人群经营分析完成本节点任务' }) as ScenarioPinnedStep,
     enterpriseFollowup
   ].map(step => ({ ...step, task: step.task || `使用${step.name}分析当前授权对象并汇总结果`, permissions: clonePermissions(step.permissions) }))
   const publishedAt = '2026-09-04T09:30:00.000Z'
@@ -289,6 +299,7 @@ function createSeedScenarioPackages(selectableSkills: ScenarioSelectableSkill[],
   const seededPackages: ScenarioSkillPackage[] = [{
     id: 'seed-workplace-certification-operations',
     name: '职场人群认证经营管理',
+    englishName: 'workplace-certification-operations',
     description: '当运营人员需要了解指定职场人群的认证状态、分析经营机会并准备企业客户跟进建议时使用；仅分析当前授权范围内的数据，不修改认证结果或直接联系客户。',
     targetAudience: '认证运营与企业客户运营人员',
     ownerId: 'pm-li',
@@ -311,6 +322,7 @@ function createSeedScenarioPackages(selectableSkills: ScenarioSelectableSkill[],
   }, {
     id: 'seed-scenario-pending-review',
     name: '职场人群经营协作（审核示例）',
+    englishName: 'workplace-operations-collaboration',
     description: '审核示例：当需要结合职场认证与人群经营情况制定客户跟进计划时使用；仅生成授权数据范围内的分析与建议，不修改认证结果或发送客户消息。',
     targetAudience: '认证运营与企业客户运营人员',
     ownerId: 'pm-li',
@@ -345,7 +357,7 @@ function createSeedScenarioPackages(selectableSkills: ScenarioSelectableSkill[],
   // The fallback identity only prevents self-review when a PM account happens to be named admin.
   const reviewerFor = (creator: string) => ({ id: creator === 'admin' ? 'zhangrui' : 'admin', permissions: ['scenario-package:review'] })
   const createDraftExample = (id: string, name: string, creator: string, exampleSteps: ScenarioPinnedStep[] = reviewSteps): ScenarioSkillPackage => ({
-    id, name, ownerId: creator, version: 'v1.0.0', status: 'draft', onlineStatus: 'unpublished',
+    id, name, englishName: id.replace(/^seed-/, ''), ownerId: creator, version: 'v1.0.0', status: 'draft', onlineStatus: 'unpublished',
     description: '当运营人员需要分析指定职场人群的认证状态、经营表现并准备客户跟进建议时使用；仅处理授权范围内的数据，不修改认证结果或发送客户消息。',
     targetAudience: '认证运营与企业客户运营人员',
     steps: cloneScenarioTestSnapshot(exampleSteps),
@@ -385,13 +397,13 @@ function createSeedScenarioPackages(selectableSkills: ScenarioSelectableSkill[],
   const optionalDependencyDraft = createDraftExample('seed-scenario-degraded', '职场活动运营分析', 'pm-li', [
     ...reviewSteps.slice(0, 2),
     createPinnedScenarioStep(historicalWeather, {
-      id: 'activity-weather', kind: 'conditional', condition: '需要安排线下职场活动时', required: false
+      id: 'activity-weather', task: historicalWeather.description || '使用实时天气查询完成本节点任务', kind: 'conditional', condition: '需要安排线下职场活动时', required: false
     }) as ScenarioPinnedStep
   ])
   optionalDependencyDraft.description = '当需要分析职场认证人群与经营表现、制定线下运营活动计划时使用；天气查询为条件分支，依赖不可用时暂停整个技能包，恢复可用后再执行。'
   const pausedDraft = createDraftExample('seed-scenario-paused', '企业客户库存预警协同', 'pm-li', [
-    createPinnedScenarioStep(findSelectableSkill('enterprise-customer-followup'), { id: 'customer-followup', required: true }) as ScenarioPinnedStep,
-    createPinnedScenarioStep(historicalInventory, { id: 'inventory-alert', required: true }) as ScenarioPinnedStep
+    createPinnedScenarioStep(findSelectableSkill('enterprise-customer-followup'), { id: 'customer-followup', required: true, task: findSelectableSkill('enterprise-customer-followup').description || '使用企业客户跟进建议完成本节点任务' }) as ScenarioPinnedStep,
+    createPinnedScenarioStep(historicalInventory, { id: 'inventory-alert', required: true, task: historicalInventory.description || '使用旧版库存预警完成本节点任务' }) as ScenarioPinnedStep
   ])
   pausedDraft.description = '当需要结合企业客户跟进目标与库存预警制定供货建议时使用；库存预警属于核心链路，依赖不可用时暂停整个技能包。'
   const dependencyExamples = [optionalDependencyDraft, pausedDraft].map(draft => {
@@ -423,7 +435,40 @@ function createSeedScenarioPackages(selectableSkills: ScenarioSelectableSkill[],
     if (!disabled.ok || !disabled.package) throw new Error('无法初始化已禁用的场景包示例')
     ownExamples.push(disabled.package)
   }
-  return cloneScenarioTestSnapshot([...originalExamples, ...dependencyExamples, ...ownExamples])
+  const branchSteps = [
+    { skillId: 'employee-certification-insight', id: 'branch-scope', predecessorIds: [], position: { x: 48, y: 210 } },
+    { skillId: 'workplace-segment-operations', id: 'branch-operations', predecessorIds: ['branch-scope'], position: { x: 424, y: 72 } },
+    { skillId: 'gmv-daily-summary', id: 'branch-gmv', predecessorIds: ['branch-scope'], position: { x: 424, y: 352 } },
+    { skillId: 'enterprise-customer-followup', id: 'branch-followup', predecessorIds: ['branch-operations'], position: { x: 800, y: 72 } },
+    { skillId: 'enterprise-customer-followup', id: 'branch-followup-gmv', predecessorIds: ['branch-gmv'], position: { x: 800, y: 352 } }
+  ].map(({ skillId, ...options }) => createPinnedScenarioStep(findSelectableSkill(skillId), {
+    ...options, required: true, task: `按当前分支分析${findSelectableSkill(skillId).name}并汇总业务建议`,
+    ...(skillId === 'workplace-segment-operations' ? { expectedOutput: '' } : {})
+  }) as ScenarioPinnedStep)
+  branchSteps[0].branchDecision = { mode: 'first-match', branches: [
+    { targetId: 'branch-operations', condition: '本次需要分析人群经营情况' },
+    { targetId: 'branch-gmv', condition: '本次需要汇总 GMV' }
+  ] }
+  const branchDraft = createDraftExample('seed-scenario-decision-branches', '职场经营与 GMV 分支分析', 'pm-li', branchSteps)
+  branchDraft.description = '查询授权职场认证人群后，按首个满足条件的分支分析经营情况或 GMV；每条分支独立配置客户跟进节点，不汇合。'
+  const branchAt = '2026-11-10T15:10:00.000Z'
+  const branchRequest: ScenarioSimulationRequest = {
+    input: '按已配置场景分析人群经营情况。', expectedOutput: '形成当前分支的客户跟进建议。',
+    matchedBranchKeys: [JSON.stringify(['branch-scope', 'branch-operations'])],
+    activeOptionalStepIds: [], confirmedStepIds: [], approvedStepIds: [],
+    sampleOutputs: {
+      'branch-scope': '模拟样例：授权职场 A 共 3 人，已认证 2 人、待补充材料 1 人；统计范围为昨日。',
+      'branch-operations': '模拟样例：已认证 2 人中 1 人完成购买；建议跟进未转化人群。',
+      'branch-gmv': '模拟样例：昨日职场 A 的 GMV 为 6800 元、订单量 1 单。',
+      'branch-followup': '模拟样例：根据人群转化情况，优先了解未转化客户需求；不发送客户消息。',
+      'branch-followup-gmv': '模拟样例：根据 GMV 汇总，核实客户采购预算；不发送客户消息。'
+    }
+  }
+  const branchAuthor = authorFor(branchDraft.ownerId)
+  const branchTested = { ...branchDraft, testRequest: branchRequest, testReport: runScenarioSimulation(branchDraft, selectableSkills, branchRequest, branchAuthor, branchAt) }
+  const branchSubmitted = submitScenarioPackage(branchTested, branchAuthor, branchAt, selectableSkills) as ScenarioSkillPackage
+  const branchExample = publishScenarioPackage(branchSubmitted, reviewerFor(branchDraft.ownerId), branchAt, selectableSkills) as ScenarioSkillPackage
+  return cloneScenarioTestSnapshot([...originalExamples, branchExample, ...dependencyExamples, ...ownExamples])
 }
 
 const sortedRecord = (value: unknown): unknown => Array.isArray(value) ? value.map(sortedRecord)
@@ -445,6 +490,7 @@ function isUnchangedLegacyAuthorSeed(item: ScenarioSkillPackage, defaults: Scena
   const restoreLegacyIdentity = (record: ScenarioSkillPackage) => {
     // Released V1 seeds predate revision-editor tracking; retain their exact historical shape.
     delete record.revisionEditors
+    delete record.englishName
     delete record.requiresConfirmation
     if (record.testRequest) delete record.testRequest.workflowConfirmed
     if (record.testReport) delete record.testReport.request.workflowConfirmed
@@ -516,9 +562,11 @@ export const useScenarioSkillPackagesStore = defineStore('scenarioSkillPackages'
       testRequest: cloneScenarioTestSnapshot(packageItem.testRequest),
       steps: packageItem.steps.map((step) => ({
         ...step,
+        ...(step.predecessorIds === undefined ? {} : { predecessorIds: [...step.predecessorIds] }),
         position: step.position && Number.isFinite(step.position.x) && Number.isFinite(step.position.y)
           ? { x: step.position.x, y: step.position.y }
           : undefined,
+        ...(step.branchDecision === undefined ? {} : { branchDecision: cloneScenarioBranchDecision(step.branchDecision) }),
         permissions: clonePermissions(step.permissions)
       })),
       health: {
@@ -540,6 +588,7 @@ export const useScenarioSkillPackagesStore = defineStore('scenarioSkillPackages'
       return {
         ...step,
         dependencyState: preservedExpiredState ? 'expired' : currentSkill?.onlineStatus === 'disabled' ? 'emergency_disabled' : 'unavailable',
+        ...(step.branchDecision === undefined ? {} : { branchDecision: cloneScenarioBranchDecision(step.branchDecision) }),
         permissions: clonePermissions(step.permissions)
       }
     }
@@ -550,6 +599,7 @@ export const useScenarioSkillPackagesStore = defineStore('scenarioSkillPackages'
     return {
       ...step,
       currentPublishedVersion,
+      hasNewerPublishedVersion: currentPublishedVersion !== step.pinnedVersion,
       dependencyState: preservedExpiredState || preservedUnavailableState
         ? step.dependencyState
         : currentPublishedVersion === step.pinnedVersion
@@ -609,7 +659,8 @@ export const useScenarioSkillPackagesStore = defineStore('scenarioSkillPackages'
   }
 
   function editableDraft(id: string, actor: ScenarioPackageActor): (ScenarioSkillPackageDraft & { baseUpdatedAt: string }) | null {
-    return editableScenarioPackageDraft(findPackage(id), actor) as (ScenarioSkillPackageDraft & { baseUpdatedAt: string }) | null
+    const draft = editableScenarioPackageDraft(findPackage(id), actor)
+    return draft ? refreshScenarioDraftToLatest(draft, selectableSkills.value) as ScenarioSkillPackageDraft & { baseUpdatedAt: string } : null
   }
 
   function changeLifecycle(id: string, actor: ScenarioPackageActor, action: 'disable' | 'enable' | 'withdraw', expectedUpdatedAt?: string): ScenarioPackageMutationResult {
@@ -647,11 +698,12 @@ export const useScenarioSkillPackagesStore = defineStore('scenarioSkillPackages'
     const reasons = [...new Set([
       ...eligibilityReasons,
       ...policy.reasons,
-      ...(health.status === 'paused' ? health.explanations : [])
+      ...getScenarioWorkflowScopeReasons(reconciledDraft.steps),
+      ...(['paused', 'upgrade_required'].includes(health.status) ? health.explanations : [])
     ])]
 
     return {
-      ok: eligibilityReasons.length === 0 && policy.ok && health.status !== 'paused',
+      ok: eligibilityReasons.length === 0 && policy.ok && !['paused', 'upgrade_required'].includes(health.status),
       reasons,
       eligibilityReasons,
       draft: reconciledDraft,
@@ -724,7 +776,7 @@ export const useScenarioSkillPackagesStore = defineStore('scenarioSkillPackages'
     caller: ScenarioPackageActor,
     activeOptionalStepIds: string[] = [],
     requestedSkillIds: string[] = [],
-    evidence: { workflowConfirmed?: boolean; confirmedStepIds?: string[]; approvedStepIds?: string[] } = {}
+    evidence: { workflowConfirmed?: boolean; confirmedStepIds?: string[]; approvedStepIds?: string[]; matchedBranchKeys?: string[]; unknownDecisionIds?: string[] } = {}
   ) {
     const packageItem = findPackage(packageId)
     if (!packageItem) throw new Error(`场景技能包不存在：${packageId}`)
@@ -748,7 +800,7 @@ export const useScenarioSkillPackagesStore = defineStore('scenarioSkillPackages'
   function prepareRunPlan(
     packageId: string,
     caller: ScenarioPackageActor,
-    request: { input?: string; activeOptionalStepIds?: string[]; evidence?: { workflowConfirmed?: boolean; confirmedStepIds?: string[]; approvedStepIds?: string[] } } = {}
+    request: { input?: string; activeOptionalStepIds?: string[]; matchedBranchKeys?: string[]; unknownDecisionIds?: string[]; evidence?: { workflowConfirmed?: boolean; confirmedStepIds?: string[]; approvedStepIds?: string[] } } = {}
   ) {
     const packageItem = findPackage(packageId)
     if (!packageItem) throw new Error(`场景技能包不存在：${packageId}`)
@@ -765,12 +817,12 @@ export const useScenarioSkillPackagesStore = defineStore('scenarioSkillPackages'
     return found ? refreshPackage(found) : undefined
   }
 
-  function applicationPackage(packageId: string): (ScenarioSkillPackage & ScenarioApplicationMetadata) | undefined {
-    return getScenarioApplicationPackage(applicationRecord(packageId)) as (ScenarioSkillPackage & ScenarioApplicationMetadata) | undefined
+  function applicationPackage(packageId: string, options: { preferPublished?: boolean } = {}): (ScenarioSkillPackage & ScenarioApplicationMetadata) | undefined {
+    return getScenarioApplicationPackage(applicationRecord(packageId), options) as (ScenarioSkillPackage & ScenarioApplicationMetadata) | undefined
   }
 
-  function applicationEligibility(packageId: string, actor: ScenarioPackageActor) {
-    return evaluateScenarioApplicationEligibility(applicationRecord(packageId), actor)
+  function applicationEligibility(packageId: string, actor: ScenarioPackageActor, options: { preferPublished?: boolean } = {}) {
+    return evaluateScenarioApplicationEligibility(applicationRecord(packageId), actor, options)
   }
 
   function applicationPreview(packageId: string, actor: ScenarioPackageActor, request: ScenarioApplicationRequest = {}) {

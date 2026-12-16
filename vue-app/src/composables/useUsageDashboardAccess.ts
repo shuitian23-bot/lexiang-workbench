@@ -30,7 +30,8 @@ function createAccessController(app: AppStore) {
   let pendingUser: string | null = null
   const policy = computed(() => resolveUsageDashboardAccess({
     identity: loadedUser.value && loadedUser.value === app.user ? identity.value : undefined,
-    creatorEvidence: dailyEvidence, sampleEvidence, catalogComplete: false, preview: preview.value
+    creatorEvidence: dailyEvidence, sampleEvidence, catalogComplete: false, preview: preview.value,
+    enableContactRecords: !isPocSandbox || (isPocWorkbench && allowPocSimulation)
   }))
 
   async function ensureLoaded(force = false): Promise<void> {

@@ -33,7 +33,7 @@
       <SectionHeader
         class="scenario-review-section-heading"
         title="提交审核"
-        description="核对适用场景、固定版本链路、执行配置和暂停规则，提交后由其他管理员审核，审核通过后发布。"
+        description="核对适用场景、执行链路、执行配置和暂停规则，提交后由其他管理员审核，审核通过后发布。"
       >
         <template #meta><span>技能包版本 {{ draft?.version || 'v1.0.0' }}</span></template>
       </SectionHeader>
@@ -69,12 +69,16 @@
               <input v-model="form.name" type="text" autocomplete="off" required placeholder="例如：职场人群认证经营管理">
             </label>
             <label class="scenario-package-field">
-              <span><b aria-hidden="true">* </b>目标人群 <b>必填</b></span>
-              <input v-model="form.targetAudience" type="text" autocomplete="off" required placeholder="说明主要使用者或服务对象">
+              <span><b aria-hidden="true">* </b>英文名称 <b>必填</b></span>
+              <input v-model="form.englishName" type="text" autocomplete="off" required placeholder="例如：workplace-audience-certification-management">
             </label>
             <label class="scenario-package-field scenario-package-field-wide">
-              <span><b aria-hidden="true">* </b>场景描述 <b>必填</b></span>
-              <textarea v-model="form.description" rows="7" required aria-describedby="scenario-description-help" placeholder="例如：当运营人员需要分析已认证人群的经营表现并确定跟进对象时使用。请说明适用任务、预期结果及不适用范围。"></textarea>
+              <span>目标人群（选填）</span>
+              <input v-model="form.targetAudience" type="text" autocomplete="off" placeholder="说明主要使用者或服务对象">
+            </label>
+            <label class="scenario-package-field scenario-package-field-wide">
+              <span>场景描述（选填）</span>
+              <textarea v-model="form.description" rows="7" aria-describedby="scenario-description-help" placeholder="例如：当运营人员需要分析已认证人群的经营表现并确定跟进对象时使用。请说明适用任务、预期结果及不适用范围。"></textarea>
 
             </label>
             <fieldset class="scenario-workflow-execution scenario-package-field-wide">
@@ -111,7 +115,7 @@
         tabindex="-1"
       >
         <p v-if="hasDependencyUpgrade" class="scenario-package-version-note" role="status">
-          如需使用新版本，请移除对应旧节点，从左侧重新加入该 Skill，重新连接并核对节点配置，再试运行、提交其他管理员审核。旧审核版本在此期间保持原状态。
+          维护时使用 Skill 最新已发布版本，节点配置和连线会保留。请核对后重新试运行并提交审核。
         </p>
         <ScenarioSkillPackageComposer v-model="chain" :skills="publishedSkills" :focused="focused" @toggle-focus="toggleFocus" ref="composer" :trial-errors="trialErrors" :trial-suggestions="trialSuggestions" :trial-stale="!!testReport && !isTestCurrent" />
       </section>
@@ -141,18 +145,18 @@
           @edit-chain="returnToComposition"
         />
         <details class="scenario-package-trial-checks">
-          <summary>权限和版本检查</summary>
+          <summary>依赖与链路检查</summary>
           <div class="scenario-package-section-head">
             <div>
-              <h3>权限和版本检查</h3>
-              <p>试运行和提交审核时检查当前权限、链路与固定版本。</p>
+              <h3>依赖与链路检查</h3>
+              <p>检查链路与最新已发布 Skill 的依赖状态。</p>
             </div>
-            <button class="btn btn-secondary" type="button" @click="recomputeEvaluation">重新评估</button>
+            <button class="btn btn-secondary" type="button" :disabled="trialRunning" @click="recomputeEvaluation">重新评估</button>
           </div>
 
           <div class="scenario-package-evaluations">
             <article
-              v-for="card in evaluationCards"
+              v-for="card in evaluationCards.filter(item => item.key === 'dependency' || item.key === 'chain')"
               :key="card.key"
               class="scenario-package-evaluation"
               :class="`is-${card.tone}`"
@@ -183,8 +187,7 @@
                   <tr>
                     <th>Skill</th>
                     <th>所属菜单</th>
-                    <th>固定版本</th>
-                    <th>当前发布版本</th>
+                    <th>最新发布版本</th>
                     <th>依赖状态</th>
                   </tr>
                 </thead>
@@ -192,7 +195,6 @@
                   <tr v-for="step in evaluatedSteps" :key="step.id">
                     <td>{{ step.name }}</td>
                     <td>{{ step.menu }}</td>
-                    <td><code>{{ step.pinnedVersion }}</code></td>
                     <td><code>{{ step.currentPublishedVersion }}</code></td>
                     <td>{{ dependencyStateLabel(step.dependencyState) }}</td>
                   </tr>
@@ -200,7 +202,7 @@
               </table>
             </div>
             <p class="scenario-package-version-note">
-              已审核版本继续使用原固定版本。升级需返回编排，移除旧节点并重新加入当前已发布 Skill，重新连线和核对配置，通过试运行与独立审核后切换。任一依赖过期或不可用时暂停整个技能包；正常未满足条件的步骤仍可跳过。
+              Skill 发布新版本后需进入维护，核对已有节点配置，重新试运行并提交审核。依赖异常时暂停整个技能包；正常未满足条件的步骤仍可跳过。
             </p>
           </div>
         </details>
@@ -222,6 +224,7 @@
             <h3>场景摘要</h3>
             <dl>
               <div><dt>技能包名称</dt><dd>{{ form.name || '-' }}</dd></div>
+              <div><dt>英文名称</dt><dd>{{ form.englishName || '-' }}</dd></div>
               <div><dt>场景描述</dt><dd>{{ form.description || '-' }}</dd></div>
               <div><dt>目标人群</dt><dd>{{ form.targetAudience || '-' }}</dd></div>
               <div><dt>主责任人</dt><dd>{{ ownerId }}</dd></div>
@@ -232,14 +235,16 @@
             <h3>提交范围</h3>
             <dl>
               <div><dt>涉及菜单</dt><dd>{{ selectedMenus.join('、') || '-' }}</dd></div>
-              <div><dt>固定链路</dt><dd>{{ resolvedChain.ok ? resolvedChain.steps.map(step => `${step.name} ${step.pinnedVersion}${step.kind === 'conditional' ? `（条件：${step.condition}）` : '（核心步骤）'}`).join(' → ') || '-' : '链路尚未连接完整，请返回编排页检查。' }}</dd></div>
+              <div><dt>执行链路</dt><dd>{{ resolvedChain.ok ? `已连接 ${chain.length} 个节点，分支关系见下方` : '链路尚未连接完整，请返回编排页检查。' }}</dd></div>
               <div><dt>自动评估</dt><dd>{{ submissionEvaluation.ok && !dependencyBlocked ? '允许提交审核' : '存在阻断项' }}</dd></div>
               <div><dt>暂停规则</dt><dd>任一依赖不可用时暂停整个技能包；任一激活步骤缺权或未完成所需确认时阻断整个工作流。正常未满足条件的步骤仍可跳过。</dd></div>
             </dl>
           </article>
         </div>
 
-        <ScenarioTestReportSummary class="scenario-package-node-review review-trial-report" :report="testReport" :stale="!!testReport && !isTestCurrent" />
+        <section class="scenario-package-node-review"><h3>执行链路</h3><ScenarioGraphSummary :steps="evaluatedSteps" /></section>
+
+        <ScenarioTestReportSummary :steps="evaluatedSteps" class="scenario-package-node-review review-trial-report" :report="testReport" :stale="!!testReport && !isTestCurrent" />
 
         <ScenarioNodeContractSummary class="scenario-package-node-review" :steps="evaluatedSteps" />
 
@@ -278,6 +283,7 @@ import ScenarioSkillPackageComposer from './ScenarioSkillPackageComposer.vue'
 import ScenarioNodeContractSummary from './ScenarioNodeContractSummary.vue'
 import ScenarioPackageTrialPanel from './ScenarioPackageTrialPanel.vue'
 import ScenarioTestReportSummary from './ScenarioTestReportSummary.vue'
+import ScenarioGraphSummary from './ScenarioGraphSummary.vue'
 import { createScenarioSimulationRequest, isScenarioSimulationCurrent, evaluateScenarioTrialForSubmit, type ScenarioSimulationReport, type ScenarioSimulationRequest } from '@/domain/scenarioPackageTesting.js'
 import { useAppStore } from '@/stores/app'
 import { useAIStore } from '@/stores/ai'
@@ -295,7 +301,9 @@ import {
   canAuthorScenarioPackage,
   getScenarioTestFingerprint,
   scenarioRequiresConfirmation,
-  resolveScenarioChain
+  resolveScenarioChain,
+  getScenarioWorkflowScopeReasons,
+  getScenarioPredecessorIds
 } from '@/domain/scenarioSkillPackages.js'
 
 type StepId = 1 | 2 | 3 | 4
@@ -360,6 +368,7 @@ watch(activeStep, step => { if (step !== 2) exitFocus() })
 const maxVisitedStep = ref<StepId>(1)
 const form = ref({
   name: props.draft?.name ?? '职场人群认证经营管理',
+  englishName: props.draft ? props.draft.englishName ?? '' : 'workplace-audience-certification-management',
   description: props.draft?.description ?? '适用于企业运营人员需要了解职场人群认证情况、分析人群经营表现并确定跟进对象的场景。当用户提出认证人群经营分析、运营复盘或客户跟进需求时使用，输出认证分析、经营建议和跟进对象清单。不用于办理认证或直接执行客户触达。',
   targetAudience: props.draft?.targetAudience ?? '企业运营人员、职场人群运营负责人',
   requiresConfirmation: scenarioRequiresConfirmation(props.draft || {})
@@ -473,7 +482,7 @@ const evaluationCards = computed<EvaluationCard[]>(() => {
       title: '依赖版本快照',
       status: dependencyStatus,
       tone: dependencyTone,
-      detail: dependencyTone === 'pass' ? '所有步骤均保留明确的固定版本和当前发布版本。' : '检测到需要关注的版本或依赖状态。',
+      detail: dependencyTone === 'pass' ? '各节点使用最新已发布 Skill 版本。' : '检测到需要关注的版本或依赖状态。',
       lines: [...liveEligibilityReasons.value, ...dependencyHealth.value.explanations]
     },
     {
@@ -496,25 +505,30 @@ const evaluationCards = computed<EvaluationCard[]>(() => {
 })
 
 function cloneSteps(stepsToClone: ScenarioPinnedStep[]): ScenarioPinnedStep[] {
-  return stepsToClone.map(step => ({
-    ...step,
-    requiresConfirmation: false,
-    position: step.position ? { ...step.position } : undefined,
-    permissions: {
-      menu: [...step.permissions.menu],
-      skill: [...step.permissions.skill],
-      data: [...step.permissions.data],
-      action: [...step.permissions.action]
+  return stepsToClone.map(step => {
+    const copy = {
+      ...step,
+      predecessorIds: getScenarioPredecessorIds(stepsToClone, step),
+      requiresConfirmation: false,
+      position: step.position ? { ...step.position } : undefined,
+      ...(step.branchDecision ? { branchDecision: JSON.parse(JSON.stringify(step.branchDecision)) } : {}),
+      permissions: {
+        menu: [...step.permissions.menu],
+        skill: [...step.permissions.skill],
+        data: [...step.permissions.data],
+        action: [...step.permissions.action]
+      }
     }
-  }))
+    delete copy.predecessorId
+    return copy
+  })
 }
 
 function executionSteps(): ScenarioPinnedStep[] {
   return cloneSteps(chain.value).map(step => {
-    const publishedSkill = publishedSkills.value.find(skill => skill.id === step.skillId && skill.online === step.pinnedVersion)
     return {
       ...step,
-      task: step.task?.trim() ? step.task : publishedSkill?.description?.trim() || '',
+      task: step.task?.trim() || '',
       condition: step.kind === 'conditional' ? step.condition?.trim() : undefined
     }
   })
@@ -525,6 +539,7 @@ function currentDraft(): ScenarioSkillPackageDraft {
     id: draftId,
     ...(draftBaseUpdatedAt ? { baseUpdatedAt: draftBaseUpdatedAt } : {}),
     name: form.value.name.trim(),
+    englishName: form.value.englishName.trim(),
     description: form.value.description.trim(),
     targetAudience: form.value.targetAudience.trim(),
     requiresConfirmation: form.value.requiresConfirmation,
@@ -591,8 +606,7 @@ function validateStep(step: StepId) {
   if (step === 1) {
     const missing = [
       ['技能包名称', form.value.name],
-      ['场景描述', form.value.description],
-      ['目标人群', form.value.targetAudience]
+      ['英文名称', form.value.englishName]
     ].filter(([, value]) => !value.trim()).map(([label]) => `请填写${label}`)
     if (missing.length) return showValidation(missing, 1)
   }
@@ -601,7 +615,8 @@ function validateStep(step: StepId) {
     if (new Set(selectedSkillIds.value).size < 2) errors.push('请至少选择两个不同的已发布 Skill')
     if (selectedMenuCount.value < 2) errors.push('请至少选择来自两个一级菜单的 Skill')
     if (unavailableSelectedSteps.value.length) errors.push('请移除已禁用、撤回或不再发布的 Skill')
-    errors.push(...resolvedChain.value.reasons)
+    errors.push(...resolvedChain.value.reasons, ...getScenarioWorkflowScopeReasons(chain.value))
+    errors.push(...chain.value.filter(item => !item.task?.trim()).map(item => `请填写节点“${item.name}”的本节点任务`))
     if (errors.length) return showValidation(errors, 2)
     if (!chain.value.some(item => item.required)) {
       return showValidation(['请至少设置一个必需步骤'], 2)
@@ -693,7 +708,7 @@ function returnToComposition(stepId?: string | Event) {
 function dependencyStateLabel(state: ScenarioDependencyState) {
   const labels: Record<ScenarioDependencyState, string> = {
     available: '可用',
-    update_available: '有新版本，保持固定版本',
+    update_available: '有新版本，需更新并重新试运行',
     expired: '已过期',
     unavailable: '不可用',
     emergency_disabled: '紧急停用'
@@ -734,14 +749,6 @@ async function savePackageDraft() {
     savingDraft.value = false
   }
 }
-
-watch([form, chain, canEditDraft, publishedSkills], () => {
-  if (!canEditDraft.value) return
-  const input = createScenarioSimulationRequest({ ...form.value, steps: executionSteps() }).input
-  if (testRequest.value.input !== input || Object.keys(testRequest.value.sampleOutputs || {}).length) {
-    testRequest.value = { ...testRequest.value, input, sampleOutputs: {} }
-  }
-}, { deep: true, immediate: true })
 
 const confirmationScope = computed(() => JSON.stringify({
   configuration: getScenarioTestFingerprint(currentDraft(), publishedSkills.value, {

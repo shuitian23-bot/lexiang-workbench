@@ -137,7 +137,10 @@ function rowManagementActions(html, id) {
   // Application has its own runtime eligibility tests; these assertions preserve management permissions.
   return [...row.matchAll(/<button\b([^>]*)>(.*?)<\/button>/g)]
     .filter(match => !match[1].includes('data-package-apply'))
-    .map(match => match[2].trim())
+    .filter(match => !match[1].includes('role="switch"') || !/\bdisabled\b/.test(match[1]))
+    .map(match => match[1].includes('role="switch"')
+      ? match[1].includes('aria-checked="true"') ? '禁用' : '启用'
+      : match[2].trim())
 }
 
 test('package editing rules are discoverable while each unavailable edit has a visible reason', async () => {
@@ -851,7 +854,7 @@ test('published package application opens the AI assistant with local test messa
 for (const { status, label, version, source } of [
   { status: 'draft', label: '当前草稿版本', version: 'v1.0.1', source: 'current_revision' },
   { status: 'review', label: '当前待审核版本', version: 'v1.0.1', source: 'current_revision' },
-  { status: 'rejected', label: '已审核固定版本', version: 'v1.0.0', source: 'approved_release' },
+  { status: 'rejected', label: '已审核版本', version: 'v1.0.0', source: 'approved_release' },
 ]) {
   test(`a ${status} revision applies the ${source} without changing the approved release`, async () => {
     const { state, ai, store, record, html, dialog } = await fixture({ actor: 'application-admin', permissions: ['*'], mode: 'detail', prepare(context) {

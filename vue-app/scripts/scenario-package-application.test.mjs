@@ -164,17 +164,17 @@ for (const status of ['draft', 'review']) {
   })
 }
 
-test('an unconfigured inactive optional draft task stays skipped and blocks only when activated', () => {
+test('an unconfigured optional draft task blocks both inactive and active application', () => {
   const item = itemOf({ status: 'draft', onlineStatus: 'unpublished' })
   item.steps[1] = { ...item.steps[1], kind: 'conditional', required: false, condition: '需要时', task: '' }
   const skills = sealRevisionSample(item)
-  assert.equal(eligibility(item, actor).ok, true)
-  const skipped = preview(item, actor, {}, at, skills)
-  assert.equal(skipped.status, 'completed')
-  assert.equal(skipped.nodes[1].status, 'skipped')
-  const active = preview(item, actor, { activeOptionalStepIds: ['b'] }, at, skills)
-  assert.equal(active.status, 'blocked')
-  assert.ok(active.nodes.every(node => !node.output))
+  assert.equal(eligibility(item, actor).ok, false)
+  for (const activeOptionalStepIds of [[], ['b']]) {
+    const result = preview(item, actor, { activeOptionalStepIds }, at, skills)
+    assert.equal(result.status, 'blocked')
+    assert.ok(result.nodes.every(node => !node.output))
+    assert.match(result.issues.join('；'), /任务/)
+  }
 })
 
 for (const status of ['draft', 'review']) {
@@ -246,15 +246,16 @@ for (const status of ['draft', 'review']) {
   })
 }
 
-test('available newer versions retain the approved fixed version and samples', () => {
+test('available newer published versions block application while preserving the approved fixed version', () => {
   const item = itemOf()
   item.steps[0].dependencyState = 'update_available'
   item.steps[0].currentPublishedVersion = 'v2.0.0'
   item.steps[0].hasNewerPublishedVersion = true
-  assert.equal(eligibility(item, actor).ok, true)
+  assert.equal(eligibility(item, actor).ok, false)
   const result = preview(item, actor)
-  assert.equal(result.status, 'completed')
-  assert.equal(result.nodes[0].pinnedVersion, 'v1.0.0')
+  assert.equal(result.status, 'blocked')
+  assert.equal(item.steps[0].pinnedVersion, 'v1.0.0')
+  assert.ok(result.nodes.every(node => !node.output))
 })
 
 test('eligibility and every fresh application recheck exact package use and all required permission buckets', () => {
@@ -348,7 +349,7 @@ test('result mutation never writes back into approved samples or later applicati
 test('known Skills without approved samples use only an explicitly matching local version fixture', () => {
   for (const version of ['v1.1.0', 'v1.2.0']) {
     const item = itemOf()
-    item.steps = [{ ...step('a'), skillId: 'workplace-segment-operations', pinnedVersion: version, currentPublishedVersion: 'v1.2.0' }]
+    item.steps = [{ ...step('a'), skillId: 'workplace-segment-operations', pinnedVersion: version, currentPublishedVersion: version }]
     delete item.testReport
     const result = preview(item, actor)
     assert.equal(result.status, 'completed')

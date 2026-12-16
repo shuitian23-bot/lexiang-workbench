@@ -19,7 +19,7 @@
 ## 接入顺序
 
 1. 在**最新** `leaibot.cn` 仓库代码上逐文件合并 `workbench/`，不要覆盖 `public/admin-vue/` 整个目录。`vue-app/` 是前端源码，`public/admin-vue/` 是构建产物；本包只带需要维护的运行时脚本，不带历史打包碎片。安装根目录与 `vue-app/` 的锁文件依赖，并执行项目的设计门禁、lint、typecheck、build、smoke。
-2. 配置数据库增量导出、完整 Session 和稳定 Query ID；`pipeline/scene_remote_client.py` 连接有 API Key 的分类服务。Key 用环境变量提供，不写入源码或日志。核对线上 `taxonomy_version/rule_version` 与本包场景规则一致。现有本地历史文件不能替代正式数据库。
+2. 配置数据库增量导出、完整 Session 和稳定 Query ID；`workbench/scripts/scene_remote_client.py` 已随上传任务代码交付，`pipeline/scene_remote_client.py` 供定时流水线使用，均连接已配置 API Key 的分类服务。服务端 Key 不写入源码或日志。核对线上 `taxonomy_version/rule_version` 与本包场景规则一致。现有本地历史文件不能替代正式数据库。
 3. 分别维护**场景活动目录**和**快捷入口 Query 配置**。前者需要业务确认的三级场景映射，决定归类；后者需要 `type=Query`、启停、原文、开始和结束时间，决定去活动。快捷入口历史配置接口尚待研发对接。配置缺历史覆盖时不发布正式去活动指标。
 4. 场景、去活动、BU 与 Wiki 映射均版本化；批次成功后发布统计和明细索引。助手仅通过 `query_analysis` 等只读工具查询已发布结果，不在提问时重跑分类。完整 Query 明细、关键词 Top 10、跨期原文比较和质量 case 仍需正式数据接口。
 5. 上传标注只生成本人任务和下载结果，不自动写入看板历史。监控页需接正式调度器运行记录，管理员操作日志需持久化。上线前补通用下载接口鉴权。

@@ -43,7 +43,7 @@ function changeTitle(change: Change, metricKey: string) {
 <template>
   <div class="usage-activity-overview">
     <MetricGrid :columns="4" class="usage-activity-grid" role="group" aria-label="用户规模、活跃与趋势">
-      <UsageTrendMetricCard label="授权用户总数" :meta="`截至 ${model.asOfDate || '—'} 已开通门户工作台权限的用户（含尚未登录）`" :rows="rows('totalUsers')" :series="[{ key: 'totalUsers', label: '授权用户总数' }]" :source-label="sourceLabel" tone="blue">
+      <UsageTrendMetricCard featured label="授权用户总数" :meta="`截至 ${model.asOfDate || '—'} 已开通门户工作台权限的用户（含尚未登录）`" :rows="rows('totalUsers')" :series="[{ key: 'totalUsers', label: '授权用户总数' }]" :source-label="sourceLabel" tone="blue">
         <template #comparison><span class="usage-activity-change" :class="changeClass(model.changes.totalUsers, 'totalUsers')" :title="changeTitle(model.changes.totalUsers, 'totalUsers')" :data-comparison-mock="comparison(model.changes.totalUsers, 'totalUsers').isMock || undefined">{{ comparison(model.changes.totalUsers, 'totalUsers').text }}</span></template>
         <template #value><strong class="usage-activity-total">{{ count(model.current?.totalUsers) }}<small v-if="model.current?.totalUsers != null" class="usage-activity-unit">人</small></strong></template>
       </UsageTrendMetricCard>
@@ -74,4 +74,7 @@ function changeTitle(change: Change, metricKey: string) {
 .usage-activity-unit { margin-left: var(--space-1, 4px); color: var(--color-text-secondary); font-size: var(--text-sm, 13px); font-weight: 400; }
 .usage-activity-coverage, .usage-activity-note { color: var(--color-text-secondary); font-size: var(--text-xs, 12px); font-weight: 400; line-height: 1.65; }
 .usage-activity-note { margin: 0; }
+@container (min-width: 1040px) {
+  .usage-activity-grid[data-columns="4"] { grid-template-columns: minmax(0, 1.2fr) repeat(3, minmax(0, 1fr)); }
+}
 </style>

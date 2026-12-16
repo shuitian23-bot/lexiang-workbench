@@ -21,6 +21,18 @@
       <button type="button" class="ai-icon-action ai-action-history" @click="$emit('open-history')" data-tooltip="历史对话" data-tooltip-placement="bottom" aria-label="历史对话">
         <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.2 5.8A7 7 0 1 1 3 10"/><path d="M4.2 5.8H7M4.2 5.8V3"/><path d="M10 6.4v4l2.6 1.6"/></svg>
       </button>
+      <button
+        type="button" class="ai-icon-action ai-action-expand" :class="{ 'is-expanded': workspaceExpanded }"
+        @click="$emit('toggle-workspace')"
+        :data-tooltip="workspaceExpanded ? '还原侧栏' : '展开 AI 助手'" data-tooltip-placement="bottom"
+        :aria-label="workspaceExpanded ? '还原侧栏' : '展开 AI 助手'" :aria-expanded="workspaceExpanded" aria-controls="ai-panel"
+      >
+        <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path v-if="workspaceExpanded" d="M3 7h4V3M17 7h-4V3M3 13h4v4M17 13h-4v4" />
+          <path v-else d="M7 3H3v4M13 3h4v4M3 13v4h4M17 13v4h-4" />
+        </svg>
+        <span v-if="workspaceExpanded">还原侧栏</span>
+      </button>
       <button type="button" class="ai-icon-action ai-action-collapse" @click="$emit('toggle-ai')" data-tooltip="收起 AI 助手" data-tooltip-placement="bottom" data-tooltip-align="end" aria-label="收起 AI 助手">
         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" aria-hidden="true">
           <rect x="5" y="4" width="14" height="16" rx="3" stroke="currentColor" stroke-width="1.8"/>
@@ -36,8 +48,19 @@ defineProps({
   attentionLabel: {
     type: String,
     default: '联想门户工作台'
-  }
+  },
+  workspaceExpanded: { type: Boolean, default: false }
 })
 
-defineEmits(['open-skill-manager', 'new-conversation', 'open-history', 'toggle-ai'])
+defineEmits(['open-skill-manager', 'new-conversation', 'open-history', 'toggle-workspace', 'toggle-ai'])
 </script>
+
+<style scoped>
+.ai-action-expand.is-expanded {
+  width: auto !important;
+  padding: 0 var(--space-2, 8px) !important;
+  gap: var(--space-1, 4px);
+  font-size: var(--text-sm, 13px);
+  white-space: nowrap;
+}
+</style>

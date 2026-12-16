@@ -30,7 +30,7 @@ test('standalone domain examples are owned by a PM rather than an administrator'
 
 function draft() {
   return {
-    id: 'role-package', ownerId: pm.id, name: '客户订单联合分析', description: '分析授权客户与订单情况', targetAudience: '客户运营人员',
+    id: 'role-package', ownerId: pm.id, name: '客户订单联合分析', description: '分析授权客户与订单情况', englishName: 'test-scenario-package', targetAudience: '客户运营人员',
     steps: catalog.map((skill, index) => domain.createPinnedScenarioStep(skill, { id: skill.id, predecessorId: index ? catalog[index - 1].id : null, task: '分析本次授权对象的业务情况' }))
   }
 }

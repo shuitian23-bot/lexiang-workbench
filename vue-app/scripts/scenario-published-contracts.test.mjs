@@ -43,11 +43,11 @@ function prepareCapabilityEdit(item) {
   item.capabilityUpdate = { ...getSeedCapabilityUpdate('product-knowledge'), status: 'processing', hasDraftEdits: false }
 }
 
-test('publishing a user-created Skill captures its own contract and feeds node defaults', async () => {
+test('publishing captures input/output references without supplying the mandatory node task', async () => {
   const { submitted, item, select } = await createFixture()
   const catalogSkill = select(item)
   const node = createPinnedScenarioStep(catalogSkill)
-  assert.equal(node.task, submitted.desc)
+  assert.equal(node.task, '')
   assert.equal(node.inputDescription, submitted.draft.form.input)
   assert.equal(node.expectedOutput, submitted.draft.form.output)
   assert.equal(node.pinnedVersion, 'v1.0.0')

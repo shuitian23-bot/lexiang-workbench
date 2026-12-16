@@ -47,6 +47,23 @@ test('positive ownership evidence confirms a creator, while an incomplete catalo
   assert.equal(resolve({ identity: identity('alice@example.com') }).scope, 'none', 'Do not guess an IT Code from an email')
 })
 
+test('verified recipients without historical creator rows can open contacts without analytics access', () => {
+  const recipient = resolve({ identity: identity('new-creator') })
+  assert.equal(recipient.canEnter, false)
+  assert.equal(usageDashboardRouteAllowed(recipient, { view: 'contacts' }), true)
+  assert.equal(usageDashboardRouteAllowed(recipient, { view: 'contacts', creatorId: 'alice' }), false)
+  assert.equal(usageDashboardRouteAllowed(recipient, { view: 'overview' }), false)
+  assert.equal(usageDashboardRouteAllowed(resolve({}), { view: 'contacts' }), false)
+})
+
+test('preview identities cannot open the real contact inbox', () => {
+  const simulation = resolve({ identity: identity('admin', ['*']), enableContactRecords: false })
+  const preview = resolve({ identity: identity('admin', ['*']), preview: { source: 'daily', creatorId: 'alice' } })
+  assert.equal(usageDashboardRouteAllowed(simulation, { view: 'overview' }), true)
+  assert.equal(usageDashboardRouteAllowed(simulation, { view: 'contacts' }), false)
+  assert.equal(usageDashboardRouteAllowed(preview, { view: 'contacts' }), false)
+})
+
 test('personal scope permits rankings and own creator view, never global overview or Skill list', () => {
   const access = person()
   assert.equal(canViewUsageDashboard(access, 'rankings'), true)
@@ -143,11 +160,12 @@ test('the real route guard waits for identity before replacing a forbidden perso
   let release
   const ready = new Promise(resolve => { release = resolve })
   let loaded = false, guard
+  let policy = person()
   const access = {
     scope: { get value() { return loaded ? 'person' : 'none' } },
-    canEnter: { get value() { return loaded } },
+    canEnter: { get value() { return loaded && policy.canEnter } },
     async ensureLoaded() { await ready; loaded = true },
-    routeAllowed: request => usageDashboardRouteAllowed(person(), request)
+    routeAllowed: request => usageDashboardRouteAllowed(policy, request)
   }
   const source = fs.readFileSync(new URL('../src/router/index.ts', import.meta.url), 'utf8')
     .replace(/^import[^\n]*\n/gm, '').replace(/export default router\s*;?/, '')
@@ -167,4 +185,9 @@ test('the real route guard waits for identity before replacing a forbidden perso
   assert.equal(complete, false, 'No early denial or grant while authoritative identity is pending')
   release()
   assert.deepEqual(JSON.parse(JSON.stringify(await result)), { path: '/agent/usage-dashboard', query: { view: 'rankings' }, replace: true })
+  policy = resolve({ identity: identity('new-creator') })
+  const contactRoute = { path: '/agent/usage-dashboard', fullPath: '/agent/usage-dashboard?view=contacts', query: { view: 'contacts' }, meta: { pageId: 'agent.usageDashboard' } }
+  assert.equal(await guard(contactRoute), true)
+  assert.deepEqual(JSON.parse(JSON.stringify(await guard({ ...contactRoute, query: {} }))), { path: '/agent/usage-dashboard', query: { view: 'contacts' }, replace: true })
+  assert.equal((await guard({ ...contactRoute, query: { view: 'overview' } })).path, '/portal/home')
 })

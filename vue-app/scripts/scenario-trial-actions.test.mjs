@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test, { after } from 'node:test'
 import { createServer as createHttpServer } from 'node:http'
 import { createServer } from 'vite'
-import { createSSRApp, h } from 'vue'
+import { createSSRApp, h, reactive } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { fileURLToPath } from 'node:url'
 import { scenarioPmActor } from './helpers/scenarioActors.mjs'
@@ -20,14 +20,15 @@ const actor = scenarioPmActor('creator', skills)
 function props(options = {}) {
   const steps = skills.map((skill, index) => createPinnedScenarioStep(skill, { id: `n${index}`, task: `执行节点 ${index} 的查询分析任务`, expectedOutput: `输出节点 ${index} 的查询结果与分析建议`, predecessorId: index ? 'n0' : null, kind: index === 1 && options.conditional ? 'conditional' : 'required', condition: index === 1 && options.conditional ? '需要分析时' : '', required: !options.conditional || index === 0 }))
   const requiresConfirmation = !options.conditional && options.requiresConfirmation !== false
-  const draft = { id: 'run-actions', name: '场景', description: '查询后分析', targetAudience: '运营', ownerId: actor.id, requiresConfirmation, steps }
+  const draft = { id: 'run-actions', name: '场景', description: '查询后分析', englishName: 'test-scenario-package', targetAudience: '运营', ownerId: actor.id, requiresConfirmation, steps }
   return { draft, skills, actor, requiresConfirmation, report: null, modelValue: createScenarioSimulationRequest(draft), disabled: Boolean(options.disabled) }
 }
 async function setup(values) {
   let state
   const events = []
-  const Wrapped = { ...Panel, setup(p, context) { state = Panel.setup(p, context); return state } }
-  await renderToString(createSSRApp({ render: () => h(Wrapped, { ...values, 'onUpdate:report': report => events.push(['report', report]), 'onUpdate:modelValue': request => events.push(['request', request]), onRunning: value => events.push(['running', value]) }) }))
+  const live = reactive(structuredClone(values))
+  const Wrapped = { ...Panel, setup(_props, context) { state = Panel.setup(live, context); return state } }
+  await renderToString(createSSRApp({ render: () => h(Wrapped, { ...live, 'onUpdate:report': report => { live.report = report; events.push(['report', report]) }, 'onUpdate:modelValue': request => { live.modelValue = request; events.push(['request', request]) }, onRunning: value => events.push(['running', value]) }) }))
   return { state, events, report: () => events.findLast(([key, value]) => key === 'report' && value)?.[1] }
 }
 test('one workflow confirmation retries every node without creating node confirmations or approvals', async () => {

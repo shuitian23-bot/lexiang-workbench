@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import SectionHeader from '@/components/content/SectionHeader.vue'
 import FilterField from '@/components/content/FilterField.vue'
+import FilterSelect from '@/components/content/FilterSelect.vue'
 import DataTable from '@/components/content/DataTable.vue'
 import ListSurface from '@/components/content/ListSurface.vue'
 import Pagination from '@/components/content/Pagination.vue'
@@ -70,23 +71,23 @@ function feedbackLabel(value: UsageCall['feedback']) {
     <SectionHeader title="调用明细" :heading-level="3" description="仅展示样例调用记录，不包含使用人标识、输入或结果正文。" />
     <ListSurface :state="filteredCalls.length ? 'data' : 'empty'">
       <template #toolbar>
-        <div class="usage-calls-filters">
-          <FilterField label="运行状态">
-            <select v-model="status">
-              <option value="all">全部状态</option>
+        <div data-filter-layout class="usage-calls-filters">
+          <FilterField data-filter-condition layout="placeholder" label="运行状态">
+            <FilterSelect v-model="status" label="运行状态">
+              <option value="all">全部</option>
               <option value="success">成功</option>
               <option value="failed">失败</option>
-            </select>
+            </FilterSelect>
           </FilterField>
-          <FilterField label="赞踩反馈">
-            <select v-model="feedback">
-              <option value="all">全部反馈</option>
+          <FilterField data-filter-condition layout="placeholder" label="赞踩反馈">
+            <FilterSelect v-model="feedback" label="赞踩反馈">
+              <option value="all">全部</option>
               <option value="like">点赞</option>
               <option value="dislike">点踩</option>
               <option value="none">未反馈</option>
-            </select>
+            </FilterSelect>
           </FilterField>
-          <button type="button" class="btn btn-secondary" :disabled="!hasFilters" @click="clearFilters">清除筛选</button>
+          <div data-filter-actions><button type="button" class="btn btn-secondary" :disabled="!hasFilters" @click="clearFilters">清除筛选</button></div>
         </div>
         <p class="usage-calls-count">当前筛选 {{ numberFormat.format(filteredCalls.length) }} 次调用：成功 {{ numberFormat.format(successCount) }} 次，失败 {{ numberFormat.format(failedCount) }} 次。每页显示 {{ pageSize }} 条。</p>
       </template>

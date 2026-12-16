@@ -2,6 +2,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import SectionHeader from '@/components/content/SectionHeader.vue'
 import FilterField from '@/components/content/FilterField.vue'
+import FilterSelect from '@/components/content/FilterSelect.vue'
 import DataTable from '@/components/content/DataTable.vue'
 import ListSurface from '@/components/content/ListSurface.vue'
 import Pagination from '@/components/content/Pagination.vue'
@@ -11,7 +12,7 @@ import UsageOverviewContent from './UsageOverviewContent.vue'
 import { getDailyAnalysis, USAGE_DAILY_SOURCE, USAGE_DAILY_MODULES } from '@/domain/usageDailyReport.js'
 import { EXCLUDED_USAGE_CREATOR_IDS } from '@/domain/usageSkillScope.js'
 
-const props = defineProps<{ view: string; startDate: string; endDate: string; allowGlobal: boolean; currentCreatorId?: string | null; canOpenDetail: (dimension: 'skills' | 'creators', id: string) => boolean }>()
+const props = defineProps<{ view: string; startDate: string; endDate: string; allowGlobal: boolean; showBadcase?: boolean; currentCreatorId?: string | null; canOpenDetail: (dimension: 'skills' | 'creators', id: string) => boolean }>()
 const emit = defineEmits<{ 'show-skills': []; 'show-creators': [] }>()
 const filters = reactive({ skills: { module: 'all', search: '', page: 1, showAll: false }, creators: { module: 'all', search: '', page: 1, showAll: false } })
 const activeFilters = computed(() => props.view === 'creators' ? filters.creators : filters.skills)
@@ -49,12 +50,12 @@ watch(() => [props.allowGlobal, props.currentCreatorId], () => { reset(); detail
 <template>
   <div class="daily-panel">
     <p class="daily-source-note" data-flow-role="notice">Skill统计已剔除 {{ EXCLUDED_USAGE_CREATOR_IDS.join('、') }} 和未标注创建人关联的Skill，调用量、质量、排行、明细按同一范围重算。用户活跃、Query、任务及首字时长为独立的平台汇总。日报缺少完整的线上开启清单与创建归属，剔除后的Skill总量、新增及调用率暂不可得，显示“—”。</p>
-    <UsageOverviewContent v-if="view === 'overview' || view === 'rankings'" source="daily" :start-date="startDate" :end-date="endDate" :allow-global="allowGlobal" :current-creator-id="currentCreatorId" @open-skill="openDetail('skills', $event)" @open-creator="openDetail('creators', $event)" @view-skills="emit('show-skills')" @view-creators="emit('show-creators')" />
+    <UsageOverviewContent v-if="view === 'overview' || view === 'rankings'" source="daily" :start-date="startDate" :end-date="endDate" :allow-global="allowGlobal" :show-badcase="showBadcase" :current-creator-id="currentCreatorId" @open-skill="openDetail('skills', $event)" @open-creator="openDetail('creators', $event)" @view-skills="emit('show-skills')" @view-creators="emit('show-creators')" />
     <template v-else-if="(view === 'skills' && allowGlobal) || view === 'creators'">
-      <section class="daily-filter daily-surface" data-flow-role="filters" :aria-label="creators ? '日报创建人筛选' : '日报Skill筛选'">
-        <FilterField :label="creators ? '搜索创建人' : '搜索Skill'"><input v-model="search" type="search" :placeholder="creators ? '创建人 IT Code' : 'Skill名称 / ID / 创建人'" /></FilterField>
-        <FilterField label="所属菜单"><select v-model="module"><option value="all">全部菜单</option><option v-for="item in USAGE_DAILY_MODULES" :key="item" :value="item">{{ item }}</option></select></FilterField>
-        <button type="button" class="btn btn-secondary" @click="reset">重置</button>
+      <section data-filter-layout data-filter-inline-actions class="daily-filter daily-surface standard-filter-surface" data-flow-role="filters" :aria-label="creators ? '日报创建人筛选' : '日报Skill筛选'">
+        <FilterField data-filter-condition layout="placeholder" :label="creators ? '搜索创建人' : '搜索Skill'"><input v-model="search" type="search" :placeholder="creators ? '创建人 IT Code' : 'Skill名称 / ID / 创建人'" /></FilterField>
+        <FilterField data-filter-condition layout="placeholder" label="所属菜单"><FilterSelect v-model="module" label="所属菜单"><option value="all">全部</option><option v-for="item in USAGE_DAILY_MODULES" :key="item" :value="item">{{ item }}</option></FilterSelect></FilterField>
+        <div data-filter-actions><button type="button" class="btn btn-secondary" @click="reset">重置</button></div>
       </section>
       <p v-if="analysis.quality.detailCoveragePartial" class="daily-source-note" data-flow-role="notice">所选周期包含未提供 Skill 明细的日期。以下仅汇总 {{ analysis.quality.detailCoverageStart }} 至 {{ analysis.quality.detailCoverageEnd }} 内已有明细，未覆盖日期不当作零调用。</p>
       <p class="daily-muted" data-flow-role="notice">{{ creators ? '创建人数据为其创建 Skill 的使用贡献，不是本人调用。创建总量为本人名下线上开启的 Skill 数（含未调用），日报未提供完整开启清单，暂显示“—”；被调用Skill数按所选周期、菜单内调用大于0的Skill去重。Skill调用率=被调用Skill数÷创建总量，分母不可得时显示“—”。' : '使用人数仅在单天单个 Skill 可得；跨日无法去重时显示“—”。仅统计已明确创建人归属且未被剔除的Skill。' }}执行成功率与用户反馈分开展示，不合成为质量评分。</p>
@@ -93,15 +94,11 @@ watch(() => [props.allowGlobal, props.currentCreatorId], () => { reset(); detail
 .daily-panel { display: grid; gap: var(--space-4, 16px); min-width: 0; container-type: inline-size; }
 .daily-surface { min-width: 0; padding: var(--space-4, 16px); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-lg); background: var(--color-surface); }
 .daily-section { display: grid; align-content: start; gap: var(--space-4, 16px); }
-.daily-source-note { margin: 0; padding: var(--space-3, 12px) var(--space-4, 16px); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-md); background: var(--color-bg-subtle); color: var(--color-text-secondary); font-size: var(--text-xs, 12px); }
+.daily-source-note { margin: 0; padding: var(--space-3, 12px) var(--space-4, 16px); border: 1px solid var(--color-primary-border); border-radius: var(--radius-md); background: var(--color-primary-subtle); color: var(--color-text-secondary); font-size: var(--text-xs, 12px); line-height: 1.65; }
 .daily-muted, .daily-meta { margin: 0; color: var(--color-text-secondary); font-size: var(--text-xs, 12px); line-height: 1.65; overflow-wrap: anywhere; }
 .daily-name { font-weight: 500; overflow-wrap: anywhere; }
 .daily-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-3, 12px); }
 .daily-toolbar > button { flex: none; }
-.daily-filter { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3, 12px); }
-.daily-filter > :first-child { flex: 1 1 240px; }
-.daily-filter > :nth-child(2) { flex: 1 1 180px; }
-.daily-filter input, .daily-filter select { box-sizing: border-box; width: 100%; min-width: 0; height: 28px; padding: 0 var(--space-2, 8px); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-text); font: inherit; }
 .daily-link { padding: var(--space-1, 4px); border: 0; background: transparent; color: var(--color-primary); font: inherit; cursor: pointer; white-space: nowrap; }
 .daily-definitions { color: var(--color-text-secondary); font-size: var(--text-xs, 12px); line-height: 1.75; }
 .daily-definitions summary { color: var(--color-text); cursor: pointer; font-weight: 500; }

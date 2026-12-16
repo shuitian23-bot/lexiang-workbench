@@ -15,6 +15,7 @@
       description="按原型链路整理权限申请、审批、角色、用户、组织、数据源、功能和删除备份能力，供 POC 演示真实串联。"
     >
       <template #actions>
+        <button type="button" class="ghost-btn" @click="activeModule = 'apply'; requestOnboardingGuide('permission')">申请指引</button>
         <div v-if="fullPocManagement" class="demo-reset-menu" :class="{ open: demoIdentityMenuOpen }">
           <button type="button" class="ghost-btn demo-reset-trigger" @click="demoIdentityMenuOpen = !demoIdentityMenuOpen">
             重置演示：{{ currentDemoIdentity.label }}
@@ -35,6 +36,7 @@
       </template>
     </ContentPageHeader>
 
+    <PermissionOnboarding :stage="currentStep" :request-type="form.type" :demo-identity="demoIdentityKey" :enabled="!standaloneApproval && activeModule === 'apply'" />
     <p v-if="permissionLabEnabled && !standaloneApproval && labLoadError" role="alert">{{ labLoadError }}</p>
     <div v-if="!standaloneApproval" class="permission-layout">
       <aside class="permission-module-rail" aria-label="权限管理菜单">
@@ -494,26 +496,23 @@
             <template #actions><button type="button" class="primary-btn" @click="openRoleEditor('create')">新增角色</button></template>
           </SectionHeader>
 
-          <div class="role-filter-bar role-management-filter-bar">
-            <label>
-              <span>角色名称</span>
+          <div data-filter-layout class="role-filter-bar role-management-filter-bar standard-filter-surface">
+            <FilterField data-filter-condition layout="placeholder" label="角色名称">
               <input v-model.trim="roleFilters.keyword" placeholder="搜索角色名称">
-            </label>
-            <label>
-              <span>角色组</span>
-              <select v-model="roleFilters.group">
-                <option value="">全部角色组</option>
+            </FilterField>
+            <FilterField data-filter-condition layout="placeholder" label="角色组">
+              <FilterSelect label="角色组" v-model="roleFilters.group">
+                <option value="">全部</option>
                 <option v-for="group in roleGroupOptions" :key="group" :value="group">{{ group }}</option>
-              </select>
-            </label>
-            <label>
-              <span>敏感度</span>
-              <select v-model="roleFilters.sensitivity">
-                <option value="">全部敏感度</option>
+              </FilterSelect>
+            </FilterField>
+            <FilterField data-filter-condition layout="placeholder" label="敏感度">
+              <FilterSelect label="敏感度" v-model="roleFilters.sensitivity">
+                <option value="">全部</option>
                 <option v-for="option in sensitivityOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
-              </select>
-            </label>
-            <button type="button" class="ghost-btn" @click="resetRoleFilters">重置筛选</button>
+              </FilterSelect>
+            </FilterField>
+            <div data-filter-actions><button type="button" class="ghost-btn" @click="resetRoleFilters">重置筛选</button></div>
           </div>
 
           <div class="role-result-line">
@@ -589,24 +588,21 @@
 
 
 
-          <div class="user-filter-bar">
-            <label>
-              <span>用户账号</span>
+          <div data-filter-layout class="user-filter-bar standard-filter-surface">
+            <FilterField data-filter-condition layout="placeholder" label="用户账号">
               <input v-model.trim="userFilters.account" placeholder="搜索用户账号或登录账号">
-            </label>
-            <label>
-              <span>用户姓名</span>
+            </FilterField>
+            <FilterField data-filter-condition layout="placeholder" label="用户姓名">
               <input v-model.trim="userFilters.name" placeholder="搜索用户姓名">
-            </label>
-            <label>
-              <span>是否绑定 IT code</span>
-              <select v-model="userFilters.bindItcode">
+            </FilterField>
+            <FilterField data-filter-condition layout="placeholder" label="是否绑定 IT code">
+              <FilterSelect label="是否绑定 IT code" v-model="userFilters.bindItcode">
                 <option value="">全部</option>
                 <option value="yes">已绑定</option>
                 <option value="no">未绑定</option>
-              </select>
-            </label>
-            <button type="button" class="ghost-btn" @click="resetUserFilters">重置筛选</button>
+              </FilterSelect>
+            </FilterField>
+            <div data-filter-actions><button type="button" class="ghost-btn" @click="resetUserFilters">重置筛选</button></div>
           </div>
 
           <div class="role-result-line">
@@ -763,33 +759,29 @@
               </div>
             </template>
           </SectionHeader>
-          <div class="function-filter-bar">
-            <label>
-              <span>名称</span>
+          <div data-filter-layout class="function-filter-bar standard-filter-surface">
+            <FilterField data-filter-condition layout="placeholder" label="功能名称">
               <input v-model.trim="functionFilters.name" placeholder="搜索功能名称">
-            </label>
-            <label>
-              <span>所属目录</span>
-              <select v-model="functionFilters.root" @change="syncFunctionMenuFilter">
-                <option value="">全部目录</option>
+            </FilterField>
+            <FilterField data-filter-condition layout="placeholder" label="所属目录">
+              <FilterSelect label="所属目录" v-model="functionFilters.root" @change="syncFunctionMenuFilter">
+                <option value="">全部</option>
                 <option v-for="root in functionRootOptions" :key="root" :value="root">{{ root }}</option>
-              </select>
-            </label>
-            <label>
-              <span>所属页面</span>
-              <select v-model="functionFilters.menu">
-                <option value="">全部页面</option>
+              </FilterSelect>
+            </FilterField>
+            <FilterField data-filter-condition layout="placeholder" label="所属页面">
+              <FilterSelect label="所属页面" v-model="functionFilters.menu">
+                <option value="">全部</option>
                 <option v-for="menu in functionSecondMenuOptions" :key="menu" :value="menu">{{ menu }}</option>
-              </select>
-            </label>
-            <label>
-              <span>类型</span>
-              <select v-model="functionFilters.type">
-                <option value="">全部类型</option>
+              </FilterSelect>
+            </FilterField>
+            <FilterField data-filter-condition layout="placeholder" label="类型">
+              <FilterSelect label="类型" v-model="functionFilters.type">
+                <option value="">全部</option>
                 <option v-for="type in functionTypeOptions" :key="type.value" :value="type.value">{{ type.label }}</option>
-              </select>
-            </label>
-            <button type="button" class="ghost-btn" @click="resetFunctionFilters">重置筛选</button>
+              </FilterSelect>
+            </FilterField>
+            <div data-filter-actions><button type="button" class="ghost-btn" @click="resetFunctionFilters">重置筛选</button></div>
           </div>
 
           <div class="role-result-line function-result-line">
@@ -901,26 +893,23 @@
             <template #actions><button type="button" class="primary-btn" @click="openDataSourceEditor('create')">新增数据源</button></template>
           </SectionHeader>
 
-          <div class="datasource-filter-bar compact">
-            <label>
-              <span>所属目录/页面</span>
-              <select v-model="dataSourceFilters.menu">
-                <option value="">全部目录/页面</option>
+          <div data-filter-layout class="datasource-filter-bar compact standard-filter-surface">
+            <FilterField data-filter-condition layout="placeholder" label="所属目录/页面">
+              <FilterSelect label="所属目录/页面" v-model="dataSourceFilters.menu">
+                <option value="">全部</option>
                 <option v-for="option in dataSourceMenuFilterOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
-              </select>
-            </label>
-            <label>
-              <span>名称</span>
-              <input v-model.trim="dataSourceFilters.name" placeholder="输入名称搜索">
-            </label>
-            <label>
-              <span>敏感性</span>
-              <select v-model="dataSourceFilters.sensitivity">
-                <option value="">全部敏感性</option>
+              </FilterSelect>
+            </FilterField>
+            <FilterField data-filter-condition layout="placeholder" label="数据源名称">
+              <input v-model.trim="dataSourceFilters.name" placeholder="搜索数据源名称">
+            </FilterField>
+            <FilterField data-filter-condition layout="placeholder" label="敏感性">
+              <FilterSelect label="敏感性" v-model="dataSourceFilters.sensitivity">
+                <option value="">全部</option>
                 <option v-for="option in dataSourceSensitivityOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
-              </select>
-            </label>
-            <button type="button" class="ghost-btn" @click="resetDataSourceFilters">重置筛选</button>
+              </FilterSelect>
+            </FilterField>
+            <div data-filter-actions><button type="button" class="ghost-btn" @click="resetDataSourceFilters">重置筛选</button></div>
           </div>
 
           <div class="role-result-line datasource-result-line">
@@ -2257,6 +2246,8 @@
 </template>
 
 <script setup>
+import FilterField from '@/components/content/FilterField.vue'
+import FilterSelect from '@/components/content/FilterSelect.vue'
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useDialogFocusManager } from '@/composables/useDialogFocusManager'
 import { useRoute, useRouter } from 'vue-router'
@@ -2272,6 +2263,8 @@ import PermissionDataPickerModal from '@/components/permissions/PermissionDataPi
 import PermissionScopeEditor from '@/components/permissions/PermissionScopeEditor.vue'
 import BusinessApproverField from '@/components/permissions/BusinessApproverField.vue'
 import AccountEnableRequestFlow from '@/components/permissions/AccountEnableRequestFlow.vue'
+import PermissionOnboarding from '@/components/onboarding/PermissionOnboarding.vue'
+import { requestOnboardingGuide } from '@/composables/useWorkbenchOnboarding'
 import { BUSINESS_APPROVER_GROUPS, businessApproverError, businessApproverLabel, createSelectedBusinessApprovalTasks } from '@/components/permissions/businessApprovers.js'
 import { createPermissionDataSources, createPermissionScopeCatalog, groupDataPermissionsByDirectory, groupPermissionCatalog } from '@/components/permissions/permissionScopeCatalog'
 import { permissionScopeDiff, permissionScopeValidation, resolvePermissionScopeFunctionIds } from '@/components/permissions/permissionScopeSnapshot.js'
@@ -11862,25 +11855,8 @@ watch(() => route.fullPath, () => {
   border-color: var(--color-danger);
   box-shadow: var(--shadow-popover);
 }
-.user-filter-bar {
-  display: grid;
-  grid-template-columns: minmax(180px, 1fr) minmax(180px, 1fr) minmax(180px, 220px) auto;
-  gap: 12px;
-  align-items: end;
-  margin-bottom: 12px;
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-md);
-  padding: 12px;
-  background: var(--color-bg-subtle);
-}
+.user-filter-bar { margin-bottom: var(--space-3, 12px); }
 
-.user-filter-bar label {
-  display: grid;
-  gap: 8px;
-  color: var(--color-text-secondary);
-  font-size: 12px;
-  font-weight: 700;
-}
 
 .user-filter-bar input,
 .user-filter-bar select {
@@ -12138,34 +12114,12 @@ watch(() => route.fullPath, () => {
 .user-history-table {
   min-width: 760px;
 }
-.role-filter-bar {
-  display: grid;
-  grid-template-columns: minmax(220px, 1fr) minmax(180px, 240px) auto;
-  gap: 12px;
-  align-items: end;
-  margin-bottom: 12px;
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-md);
-  padding: 12px;
-  background: var(--color-bg-subtle);
-}
+.role-filter-bar { margin-bottom: var(--space-3, 12px); }
 
-.role-filter-bar label {
-  display: grid;
-  gap: 8px;
-  color: var(--color-text-secondary);
-  font-size: 12px;
-  font-weight: 700;
-}
 
-.role-management-filter-bar {
-  grid-template-columns: minmax(320px, 1fr) minmax(180px, 260px) minmax(180px, 260px) minmax(120px, 150px);
-}
 
-.role-management-filter-bar .ghost-btn {
-  width: 100%;
-  min-height: var(--control-height-md);
-}
+
+
 .role-filter-bar input,
 .role-filter-bar select,
 .role-basic-form input,
@@ -13484,18 +13438,8 @@ watch(() => route.fullPath, () => {
   border-radius: var(--radius-md);
   white-space: nowrap;
 }
-.function-filter-bar {
-  display: grid;
-  grid-template-columns: minmax(220px, 1.2fr) minmax(160px, 0.8fr) minmax(130px, 0.6fr) minmax(120px, 0.6fr) auto;
-  gap: 12px;
-  align-items: end;
-  padding: 12px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-bg-subtle);
-}
 
-.function-filter-bar label,
+
 .function-editor-form label,
 .function-interface-add label {
   display: grid;
@@ -14050,19 +13994,8 @@ watch(() => route.fullPath, () => {
   line-height: 1.2;
 }
 
-.datasource-filter-bar {
-  display: grid;
-  grid-template-columns: minmax(180px, 1.25fr) repeat(4, minmax(118px, 0.8fr)) auto;
-  gap: 12px;
-  align-items: end;
-  margin-bottom: 12px;
-  padding: 12px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-bg-subtle);
-}
+.datasource-filter-bar { margin-bottom: var(--space-3, 12px); }
 
-.datasource-filter-bar label,
 .datasource-editor-form label {
   display: grid;
   gap: 8px;
@@ -14339,17 +14272,7 @@ watch(() => route.fullPath, () => {
   gap: 0;
 }
 
-.datasource-filter-bar.compact {
-  display: grid;
-  grid-template-columns: minmax(180px, 260px) minmax(260px, 1fr) minmax(180px, 220px) 128px;
-  gap: 12px;
-  align-items: end;
-  margin-bottom: 12px;
-  padding: 12px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-bg-subtle);
-}
+
 
 .datasource-filter-bar.compact .ghost-btn {
   width: 128px;
@@ -14357,7 +14280,6 @@ watch(() => route.fullPath, () => {
   justify-content: center;
 }
 
-.datasource-filter-bar label,
 .datasource-editor-form label {
   display: grid;
   gap: 8px;

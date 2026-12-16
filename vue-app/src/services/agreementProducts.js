@@ -34,7 +34,7 @@ const TAB_STATUS = {
 const EMPTY_FILTERS = {
   projectNo: '',
   name: '',
-  productStatus: '全部',
+  productStatus: '全部状态',
   customerType: '全部',
   publishedStart: '',
   publishedEnd: '',
@@ -61,13 +61,14 @@ export function queryAgreementProducts(options = {}) {
   const projectNo = normalize(filters.projectNo)
   const name = normalize(filters.name)
   const tabStatus = TAB_STATUS[tab]
+  const allProductStatuses = ['全部状态', '全部'].includes(filters.productStatus)
   const rows = AGREEMENT_PRODUCTS.filter((row) => (
     (!tabStatus || row.productStatus === tabStatus)
     && (!projectNo || normalize(row.projectNo).includes(projectNo))
     && (!name || normalize([
       row.customer, row.siName, row.channelName, row.productName, row.projectName, row.productCode, row.configuration
     ].filter(Boolean).join(' ')).includes(name))
-    && (filters.productStatus === '全部' || row.productStatus === filters.productStatus)
+    && (allProductStatuses || row.productStatus === filters.productStatus)
     && (filters.customerType === '全部' || row.customerType === filters.customerType)
     && (!filters.publishedStart || row.publishedAt >= filters.publishedStart)
     && (!filters.publishedEnd || row.publishedAt <= filters.publishedEnd)

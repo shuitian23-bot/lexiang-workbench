@@ -1,0 +1,38 @@
+/* Small workbench windows must not inherit the legacy 1280px page canvas. */
+@media (max-width: 1279px) {
+  html[data-product="leaibot"]:has(#main-area),
+  html[data-product="leaibot"] body:has(#main-area) {
+    min-width: 0;
+  }
+
+  html[data-product="leaibot"] .topbar-right {
+    flex: 0 0 auto;
+  }
+
+  html[data-product="leaibot"] .temp-tab-switcher,
+  html[data-product="leaibot"] .temp-tab-history-trigger,
+  html[data-product="leaibot"] .temp-tab-history-trigger.is-default {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  html[data-product="leaibot"] .temp-tab-switcher {
+    max-width: 40%;
+  }
+
+  /* A manually reopened assistant overlays the work area instead of squeezing
+     its controls past the viewport. Closing still uses the existing header. */
+  html[data-product="leaibot"] .ai-panel.open {
+    position: fixed !important;
+    inset: 0 0 0 auto;
+    width: min(var(--ai-panel-width), 100vw) !important;
+    min-width: 0 !important;
+    max-width: 100vw !important;
+    height: 100%;
+    box-shadow: var(--shadow-popover);
+  }
+
+  html[data-product="leaibot"] .ai-resize-handle {
+    display: none;
+  }
+}

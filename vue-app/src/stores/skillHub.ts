@@ -13,7 +13,9 @@ import {
   resolveSkillHubAllowedActions,
   retryCapabilityUpdateTask as retryCapabilityUpdateTaskRecord,
   skillHubMutationDecision,
-  transitionCapabilityEdit
+  skillReviewRevision,
+  transitionCapabilityEdit,
+  withdrawSkillReview
 } from '@/services/skillCapabilityChanges.js'
 
 export type SkillStatus = 'draft' | 'review' | 'approved' | 'published' | 'disabled' | 'rejected'
@@ -174,6 +176,8 @@ export interface SkillHubItem {
   reviewNote?: string
   updated: string
   submittedAt?: string
+  submittedBy?: string
+  reviewRevision?: number
   score?: string
   draft?: SkillDraftSnapshot
   publishedContract?: SkillPublishedContract
@@ -305,6 +309,12 @@ export const useSkillHubStore = defineStore('skillHub', () => {
     const current = index >= 0 ? items.value[index] : undefined
     const decision = skillHubMutationDecision(current, payload.actor || payload.owner, 'submit_review', Number(payload.score || 0))
     if (!decision.allowed) throw new Error(decision.reason)
+    const reviewMetadata = {
+      submittedBy: payload.actor?.user || payload.owner,
+      reviewRevision: skillReviewRevision(current) + 1,
+      reviewer: undefined,
+      reviewTime: undefined
+    }
     let submittedItem = nextItem
     if (index >= 0) {
       const existing = current as SkillHubItem
@@ -315,6 +325,7 @@ export const useSkillHubStore = defineStore('skillHub', () => {
         : { ...existing, ...nextItem }
       items.value.splice(index, 1)
     }
+    Object.assign(submittedItem, reviewMetadata)
     items.value.unshift(submittedItem)
     persist()
     return items.value[0]
@@ -425,6 +436,14 @@ export const useSkillHubStore = defineStore('skillHub', () => {
     return resolveSkillHubAllowedActions(item, actor) as SkillHubAllowedAction[]
   }
 
+  function withdrawReview(name: string, actor: SkillHubActor, expectedRevision: number) {
+    const index = items.value.findIndex(item => item.name === name)
+    if (index < 0) throw new Error('未找到该 Skill，无法撤回审核申请。')
+    items.value[index] = withdrawSkillReview(items.value[index], actor, expectedRevision, nowMinute())
+    persist()
+    return items.value[index]
+  }
+
   function removeSkill(name: string) {
     const index = items.value.findIndex(item => item.name === name)
     if (index < 0) return false
@@ -446,12 +465,15 @@ export const useSkillHubStore = defineStore('skillHub', () => {
     target.updated = updated
     if (status === 'draft') {
       target.submittedAt = undefined
+      target.submittedBy = undefined
       target.reviewer = undefined
       target.reviewTime = undefined
       target.reviewNote = '已撤回为草稿，可继续编辑、评估并重新提交。'
     }
     if (status === 'review') {
       target.submittedAt = updated
+      target.submittedBy = reviewer
+      target.reviewRevision = skillReviewRevision(target) + 1
       target.reviewer = undefined
       target.reviewTime = undefined
       target.reviewNote = `提交审核：综合评分 ${target.score || '-'}，等待管理员审批。`
@@ -489,6 +511,7 @@ export const useSkillHubStore = defineStore('skillHub', () => {
     ignoreCapabilityUpdate,
     updateCapabilityEditStatus,
     allowedActionsFor,
+    withdrawReview,
     resetToInitialMock,
     removeSkill,
     upsertDraftSkill,

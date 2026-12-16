@@ -3,7 +3,7 @@
     <div
       class="nav-item"
       :class="{ active }"
-      :data-tip="group.label"
+      :data-tip="groupLabel"
       role="button"
       tabindex="0"
       :aria-expanded="open ? 'true' : 'false'"
@@ -12,7 +12,7 @@
       @keydown.space.prevent="$emit('toggle', groupKey)"
     >
       <span class="ni" v-html="group.icon"></span>
-      <span>{{ group.label }}</span>
+      <span>{{ groupLabel }}</span>
       <span class="arrow" :class="{ open }">
         <svg viewBox="0 0 24 24" fill="none">
           <path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -107,6 +107,8 @@ const props = defineProps({
 })
 
 defineEmits(['toggle', 'navigate'])
+
+const groupLabel = computed(() => props.group.displayLabel || props.group.label)
 
 const navigationEntries = computed(() => {
   const entries = []
