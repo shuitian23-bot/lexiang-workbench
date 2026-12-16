@@ -2,6 +2,18 @@
   "schemaVersion": 1,
   "pages": [
     {
+      "pageId": "agent.scheduledTasks",
+      "label": "我的定时任务",
+      "route": "/agent/scheduled-tasks",
+      "pageType": "T1",
+      "components": ["C1", "C2", "C3", "C9"],
+      "implementation": "O1",
+      "visualStatus": "VA-0",
+      "remainingStates": [
+        "按账号在浏览器演示定时执行和结果，未接入后台调度、真实业务查询或发送服务"
+      ]
+    },
+    {
       "pageId": "dataCenter.channelCodes",
       "label": "渠道监测码管理",
       "route": "/data-center/channel-codes",

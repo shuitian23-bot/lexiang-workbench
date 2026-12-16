@@ -246,6 +246,7 @@ import { ref, computed, nextTick, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import { AI_REPORT_ARTIFACTS, useAIStore } from '@/stores/ai'
+import { useScheduledTasksStore } from '@/stores/scheduledTasks'
 import { useAppStore, getPageLabel } from '@/stores/app'
 import { downloadTextFile } from '@/utils/download'
 import { ensureNativeWorkbenchRuntime } from '@/adapters/legacyWorkbench/nativeWorkbenchRuntime'
@@ -264,6 +265,7 @@ import MarketingApprovalReceipt from './MarketingApprovalReceipt.vue'
 import { readMarketingExpertPocTasks, transitionMarketingExpertPocTask } from '@/services/marketingExpertPocTasks'
 
 const aiStore  = useAIStore()
+const schedules = useScheduledTasksStore()
 const appStore = useAppStore()
 const route    = useRoute()
 const router   = useRouter()
@@ -306,6 +308,7 @@ function focusComposer() {
 }
 
 function enterExpert() {
+  schedules.resetDialogue()
   refreshMarketingTasks()
   if (!showMarketingExpert.value) marketingExpertOpenedFromSidebar.value = !workspaceExpanded.value
   if (!workspaceExpanded.value) aiStore.setWorkspaceExpanded(true)
@@ -470,6 +473,11 @@ const historyVisible = ref(false)
 const historyList    = ref([])
 const pendingDeleteId = ref('')
 const lastDeletedConversation = ref(null)
+watch(() => schedules.scope, () => {
+  closeHistory()
+  historyList.value = []
+  lastDeletedConversation.value = null
+})
 
 function openHistory() {
   expertHistory.value = showMarketingExpert.value
@@ -552,6 +560,7 @@ function _onWindowResize() {
 }
 
 onMounted(() => {
+  schedules.start()
   window.addEventListener('resize', _onWindowResize)
   aiStore.restoreState()
   if (!marketingPocEnabled) aiStore.seedDemoReportCards(route.meta?.pageId || 'portal.home')
@@ -559,6 +568,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   window.clearTimeout(_layoutResizeTimer)
+  schedules.stop()
   window.removeEventListener('resize', _onWindowResize)
 })
 </script>

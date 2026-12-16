@@ -246,6 +246,7 @@ export function pageIdToPath(pageId: PageId) {
     'agent.skillCreate': '/agent/skill-create',
     'agent.scenarioPackageCreate': '/agent/scenario-package-create',
     'agent.permissions': '/agent/permissions',
+    'agent.scheduledTasks': '/agent/scheduled-tasks',
     'agent.usageDashboard': '/agent/usage-dashboard',
     'dashboard.query': '/hidden/dashboard/query',
     'dashboard.behavior': '/hidden/dashboard/behavior',
@@ -280,6 +281,7 @@ export function getPageLabel(pageId: PageId) {
     'agent.skillCreate': 'Skill 创建',
     'agent.scenarioPackageCreate': '场景技能包创建',
     'agent.permissions': '权限管理',
+    'agent.scheduledTasks': '我的定时任务',
     'agent.usageDashboard': 'Skill使用数据看板',
     'portal.home': '联想门户工作台',
     'dashboard.query': 'Query 明细',
@@ -628,7 +630,7 @@ export const useAppStore = defineStore('app', () => {
     return wasActive
   }
 
-  function setActiveTempTab(id: string) {
+  function setActiveTempTab(id: string | null) {
     activeTempTabId.value = id
   }
 

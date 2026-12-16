@@ -6,6 +6,7 @@ import { defineStore } from 'pinia'
 import { ref, computed, watch } from 'vue'
 import { getGroupLabel, getPageLabel, pageIdToPath, useAppStore, type SkillApplicationReportData } from '@/stores/app'
 import { useScenarioSkillPackagesStore } from '@/stores/scenarioSkillPackages'
+import { useScheduledTasksStore } from '@/stores/scheduledTasks'
 import { useBusinessSkillsStore } from '@/stores/businessSkills'
 import { getScenarioBranchKey, resolveScenarioBranchRoutes } from '@/domain/scenarioBranchDecision.js'
 import { createAiUsageConsent } from '@/services/aiUsageConsent'
@@ -41,6 +42,7 @@ interface AiMessage {
   text: string
   at: string
   renderMode?: 'typewriter'
+  scheduleOwner?: string
   demoReportQuery?: boolean
   demoReportEntry?: boolean
   feedbackQuery?: string
@@ -133,6 +135,7 @@ interface QueuedPayload extends ComposerPayload {
 }
 
 interface ConversationItem {
+  scheduleOwner?: string
   id: string
   remoteConvId: string | null
   title: string
@@ -335,12 +338,14 @@ export const useAIStore = defineStore('ai', () => {
   const usageNoticeOpen = ref(false)
   const usageNoticeMode = ref<'consent' | 'review'>('consent')
   const usageAccount = useAppStore()
+  const schedules = useScheduledTasksStore()
   const usageConsent = createAiUsageConsent()
   let noticeAccount: string | null = null
   let pendingUsageOperation: (() => unknown) | null = null
   let usageEpoch = 0
   watch(() => usageAccount.user, () => {
-    usageEpoch++
+    if (messages.value.some(message => message.scheduleOwner)) newConversation(true)
+    else _discardPendingResponses()
     dismissUsageNotice()
     toggleOpen(false)
   }, { flush: 'sync' })
@@ -494,16 +499,15 @@ export const useAIStore = defineStore('ai', () => {
   // ===== 新建会话（对应 newAiConversation）=====
   function newConversation(skipPersist = false) {
     selectedQueryEvidence.value = ''
+    schedules.resetDialogue()
     _expireCurrentAuthorizationTasks()
     if (!skipPersist) _persistConversation()
-    if (loading.value) stopCurrentResponse()
+    _discardPendingResponses()
     convId.value      = null
     localConvId.value = _newLocalId()
     messages.value    = []
     inputText.value   = ''
     attachedFiles.value = []
-    queuedMessages.value = []
-    queueNotice.value = ''
     activityItems.value = []
   }
 
@@ -584,7 +588,16 @@ export const useAIStore = defineStore('ai', () => {
     queueNotice.value = `已加入队列 · ${queuedMessages.value.length} 条待发送`
   }
 
+  // Invalidate even commands already dequeued for the next tick on account or conversation change.
+  function _discardPendingResponses() {
+    usageEpoch++
+    queuedMessages.value = []
+    activeAbortController?.abort()
+    _finishResponse()
+  }
+
   async function _runPayload(payload: ComposerPayload) {
+    const epoch = usageEpoch
     _recordMessage('user', payload.userMsg)
     loading.value = true
     stopRequested = false
@@ -597,6 +610,7 @@ export const useAIStore = defineStore('ai', () => {
     try {
       if (AI_PREVIEW_RESPONSE_DELAY_MS) {
         await _delay(AI_PREVIEW_RESPONSE_DELAY_MS)
+        if (epoch !== usageEpoch) return
         if (stopRequested) throw new DOMException('Aborted', 'AbortError')
       }
 
@@ -617,11 +631,13 @@ export const useAIStore = defineStore('ai', () => {
         body:    JSON.stringify(body),
         signal:  activeAbortController.signal
       })
+      if (epoch !== usageEpoch) return
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       _markActivityDone('tool_call')
       _upsertActivity('tool_result', 'done', '工具结果已返回', '已拿到 AI 回复内容，正在整理为可读回答。')
       _upsertActivity('streaming', 'running', '生成回复', '正在输出结论、后续动作和可展开结果。')
       const data = await res.json() as { reply?: string; message?: string; convId?: string; conv_id?: string; messageId?: number }
+      if (epoch !== usageEpoch) return
       const reply = data.reply || data.message || '（无回复）'
       convId.value = data.convId || data.conv_id || convId.value
       _markActivityDone('streaming')
@@ -631,6 +647,7 @@ export const useAIStore = defineStore('ai', () => {
         ? { sourceLabel: getPageLabel(payload.pageId) || 'AI 助手结果', messageId, calledAt }
         : null)
     } catch (e) {
+      if (epoch !== usageEpoch) return
       if ((e instanceof DOMException && e.name === 'AbortError') || stopRequested) {
         _setActivityItems([
           _createActivity('error', 'blocked', '回答已停止', '当前生成已被手动停止，队列消息会继续按顺序处理。')
@@ -638,6 +655,7 @@ export const useAIStore = defineStore('ai', () => {
         _recordMessage('assistant', '已停止当前回答。', { activityItems: _snapshotActivities() })
       } else {
         await _delay(850)
+        if (epoch !== usageEpoch) return
         _settleActivity('thinking', 'done')
         _settleActivity('tool_call', 'failed', '接口调用失败', e instanceof Error ? e.message : '远端接口暂不可用。')
         _settleActivity('tool_result', 'failed', '工具结果不可用', '接口失败后未返回大模型结果。')
@@ -645,7 +663,7 @@ export const useAIStore = defineStore('ai', () => {
         _recordAssistantReply(payload, _mockReply(payload, e), null)
       }
     } finally {
-      _finishResponse()
+      if (epoch === usageEpoch) _finishResponse()
     }
   }
 
@@ -671,7 +689,10 @@ export const useAIStore = defineStore('ai', () => {
         : ''
       setTimeout(() => {
         if (next.usageAccount !== usageAccount.user || next.usageEpoch !== usageEpoch) return
+        // A queued reply predates any cancellation prompt that the queue just produced.
+        schedules.resetDialogue()
         if (!_tryLocalCommand(next, next.context || {})) _runPayload(next)
+        else if (!loading.value && queuedMessages.value.length) _finishResponse()
       }, 0)
     } else {
       queueNotice.value = ''
@@ -728,6 +749,10 @@ export const useAIStore = defineStore('ai', () => {
     if (action.type === 'navigate') {
       const target = pageIdToPath(action.value || '')
       if (target) {
+        if (action.value === 'agent.scheduledTasks') {
+          setWorkspaceExpanded(false)
+          usageAccount.setActiveTempTab(null)
+        }
         context.router?.push(target)
         _recordTaskLog('navigate', `打开页面：${getPageLabel(action.value || '')}`, action.value || '')
         _recordMessage('assistant', `已为你打开「${getPageLabel(action.value || '')}」。`)
@@ -798,18 +823,29 @@ export const useAIStore = defineStore('ai', () => {
   // ===== 对话历史（localStorage）=====
   function loadConversations(): ConversationItem[] {
     return readJsonArray<ConversationItem>(AI_CONVERSATION_STORAGE_KEY)
+      .filter(item => !item.scheduleOwner || item.scheduleOwner === schedules.scope)
   }
 
   function saveConversations(list: ConversationItem[]) {
-    localStorage.setItem(AI_CONVERSATION_STORAGE_KEY, JSON.stringify(list.slice(0, 50)))
+    const hidden = readJsonArray<ConversationItem>(AI_CONVERSATION_STORAGE_KEY)
+      .filter(item => item.scheduleOwner && item.scheduleOwner !== schedules.scope)
+    const history = [...list, ...hidden].sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))
+    try {
+      localStorage.setItem(AI_CONVERSATION_STORAGE_KEY, JSON.stringify(history.slice(0, 50)))
+    } catch (error) {
+      // Keep the schedule storage error visible even if conversation storage is unavailable too.
+      if (!list[0]?.scheduleOwner) throw error
+    }
   }
 
   function restoreConversation(id: string) {
     selectedQueryEvidence.value = ''
+    schedules.resetDialogue()
     const item = loadConversations().find(c => c.id === id)
     if (!item) return
     _expireCurrentAuthorizationTasks()
     _persistConversation()
+    _discardPendingResponses()
     localConvId.value = item.id
     convId.value      = item.remoteConvId || null
     messages.value    = (item.messages || []).map(message => message.task
@@ -859,6 +895,7 @@ export const useAIStore = defineStore('ai', () => {
   function clearQueryEvidence() { selectedQueryEvidence.value = '' }
 
   function showQueryEvidence(detail: { title: string; dateRange: string; mode: string; rows: Array<{ query: string; count: number }>; coverage?: string; exact?: boolean }) {
+    schedules.resetDialogue()
     const rows = detail.rows.slice(0, 10).map(row => ({
       query: String(row.query || '').replace(/\s+/g, ' ').slice(0, 300),
       count: Number.isFinite(Number(row.count)) ? Number(row.count) : 0
@@ -1307,8 +1344,28 @@ export const useAIStore = defineStore('ai', () => {
     const text = payload.text || payload.userMsg || ''
     if (payload.pageId === 'pipeline.annotate' && selectedQueryEvidence.value && import.meta.env.DEV
       && new URLSearchParams(window.location.search).has('localQueryPreview')) {
+      schedules.resetDialogue()
       _recordMessage('user', payload.userMsg)
       _recordMessage('assistant', '本地预览已展示当前图表的真实代表 Query。继续追问需要连接工作台 AI 会话服务；这里不会生成示例结论。')
+      return true
+    }
+    if (payload.fileName) schedules.resetDialogue()
+    const schedule = payload.fileName ? null : schedules.respond(text)
+    if (schedule) {
+      const scheduleOwner = schedules.scope
+      _recordMessage('user', payload.userMsg, { scheduleOwner })
+      _recordMessage('assistant', schedule.text, {
+        scheduleOwner,
+        resultContact: null,
+        actionItems: schedule.openList || payload.pageId === 'agent.scheduledTasks' ? []
+          : [{ type: 'navigate', value: 'agent.scheduledTasks', label: '查看我的定时任务' }]
+      })
+      if (schedule.openList) {
+        setWorkspaceExpanded(false)
+        usageAccount.setActiveTempTab(null)
+        usageAccount.setActiveStaticTab('agent.scheduledTasks')
+        context.router?.push('/agent/scheduled-tasks')
+      }
       return true
     }
     if (/批量授权.*(?:演示|示例)|(?:演示|示例).*批量授权/.test(text)) {
@@ -2244,6 +2301,7 @@ ${reply || _reportIntentReply(payload)}
       id:           localConvId.value,
       remoteConvId: convId.value || null,
       title:        _convTitle(),
+      scheduleOwner: messages.value.find(message => message.scheduleOwner)?.scheduleOwner,
       messages:     messages.value,
       reports:      _currentConversationReports(),
       updatedAt:    new Date().toISOString()

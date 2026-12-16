@@ -47,6 +47,7 @@
       @open-skill-manager="openSkillManagerPage"
       @open-permission-manager="openPermissionManagerPage"
       @open-usage-dashboard="openUsageDashboardPage"
+      @open-scheduled-tasks="openScheduledTasks"
       @open-poc-log="openPocAdjustmentLog"
       @open-onboarding="openOnboarding"
     />
@@ -125,6 +126,7 @@
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { storeToRefs } from 'pinia'
+import { useAIStore } from '@/stores/ai'
 import { useAppStore, MENU_TREE } from '@/stores/app'
 import { STORAGE_KEYS } from '@/constants/storageKeys'
 import { pocLogServerRecords } from '@/data/pocLogServerRecords'
@@ -171,6 +173,15 @@ const basePocLogRecords = [
     deployTargets: [],
     status: '各环境发布情况见发布记录'
   }] : []),
+  {
+    time: '2026-12-14',
+    releaseKey: 'workbench-scheduled-tasks-20261214',
+    title: '我的定时任务',
+    changePoint: '从账号入口或 AI 助手查看个人定时任务、下次执行时间、执行记录和结果。',
+    detail: '向 AI 助手说明时间和任务内容即可创建，取消时由助手核对任务并等待文字确认。列表只读。任务按账号保存在当前浏览器，按北京时间模拟执行，不调用真实业务或通知服务。',
+    deployTargets: [],
+    status: '各环境发布情况见发布记录'
+  },
   {
     time: '2026-12-10',
     releaseKey: 'workbench-ui-1209-5-20261210',
@@ -1305,6 +1316,13 @@ function openSkillManagerPage() {
   appStore.ensureStaticTab('agent.skills')
   appStore.setActiveStaticTab('agent.skills')
   router.push('/agent/skills')
+}
+function openScheduledTasks() {
+  closeUserMenu()
+  useAIStore().setWorkspaceExpanded(false)
+  appStore.setActiveTempTab(null)
+  appStore.setActiveStaticTab('agent.scheduledTasks')
+  router.push('/agent/scheduled-tasks')
 }
 function openPermissionManagerPage() {
   closeUserMenu()
