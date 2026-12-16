@@ -12,7 +12,8 @@ if (sourceRef) assert.match(sourceRef, /^[a-f0-9]{40}$/, 'An immutable full sour
 const readSource = path => sourceRef
   ? execFileSync('git', ['-C', root, 'show', `${sourceRef}:vue-app/${path}`], { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] })
   : readFileSync(new URL('../' + path, import.meta.url), 'utf8')
-const executable = text => stripTypeScriptTypes(text.replace(/^import .*\n/gm, '').replace(/^export default .*$/gm, '').replace(/^export /gm, ''))
+// The VM runs classic scripts. Model Vite's development flag without removing the router guard.
+const executable = text => stripTypeScriptTypes(text.replace(/\bimport\.meta\.env\.DEV\b/g, 'viteDev').replace(/^import .*\n/gm, '').replace(/^export default .*$/gm, '').replace(/^export /gm, ''))
 const isolation = executable(readSource('src/services/pocIsolation.ts'))
 const optionalSessionModule = (() => {
   try { return [['src/services/pocWorkbenchSession.ts', executable(readSource('src/services/pocWorkbenchSession.ts'))]] }
@@ -33,7 +34,7 @@ const actualModules = [
 
 // Execute the real Pinia store and router guard. Vue/Pinia/browser/network are
 // boundaries; routes, menu filters, session resolver and restore logic are real.
-function mount({ pathname = '/admin-vue/poc/workbench/portal/home', enabled = true,
+function mount({ pathname = '/admin-vue/poc/workbench/portal/home', enabled = true, viteDev = false, hostname = 'qa.invalid',
   marker = false, session = new Map(), local = new Map(), serverUser = null } = {}) {
   const paths = runtimePaths('/admin-vue/', pathname)
   const requests = [], fullNavigations = [], notices = []
@@ -42,13 +43,13 @@ function mount({ pathname = '/admin-vue/poc/workbench/portal/home', enabled = tr
     setItem: (key, value) => map.set(key, String(value)), removeItem: key => map.delete(key) })
   const sessionStorage = storage(session), localStorage = storage(local)
   const context = vm.createContext({
-    console, URLSearchParams, structuredClone,
+    console, URLSearchParams, structuredClone, viteDev,
     allowPocLogin: enabled, allowPocSimulation: enabled && paths.sandbox,
     isPocSandbox: paths.sandbox, isPocWorkbench: Boolean(paths.workbench),
     permissionLabEnabled: false, allowPreviewAuth: false,
     normalAppBase: paths.normalBase, pocAppBase: paths.demoBase,
     pocWorkbenchBase: paths.workbenchBase || '/admin-vue/poc/workbench/', appBase: paths.routerBase,
-    window: { sessionStorage, localStorage, location: { pathname, origin: 'https://qa.invalid', hostname: 'qa.invalid',
+    window: { sessionStorage, localStorage, location: { pathname, origin: 'https://' + hostname, hostname,
       assign: value => fullNavigations.push(value), replace: value => fullNavigations.push(value) } },
     localStorage, sessionStorage,
     ref: value => ({ value }), computed: getter => ({ get value() { return getter() } }),
@@ -77,10 +78,20 @@ function mount({ pathname = '/admin-vue/poc/workbench/portal/home', enabled = tr
     } else session.set('baseline-full-workbench-marker', 'admin-demo')
   }
   return { ...state, paths, requests, fullNavigations, notices, session, sessionStorage, local, routes: configuredRoutes,
-    async visit(path = '/portal/home', pageId = 'portal.home') {
-      return guard({ path, fullPath: path, query: {}, meta: { pageId } })
+    async visit(path = '/portal/home', pageId = 'portal.home', query = {}) {
+      return guard({ path, fullPath: path, query, meta: { pageId } })
     } }
 }
+
+test('Query preview still requires login outside local development', async () => {
+  const path = '/pipeline/annotate'
+  for (const options of [{ viteDev: false, hostname: 'localhost' }, { viteDev: true, hostname: 'qa.invalid' }]) {
+    const session = mount({ pathname: '/admin-vue' + path, ...options })
+    const result = await session.visit(path, 'pipeline.annotate', { localQueryPreview: '1' })
+    assert.equal(result.path, '/login')
+    assert.equal(session.store.user, null)
+  }
+})
 
 test('Production demo is an explicit opt-in, independent of real auth', () => {
   assert.equal(pocLoginEnabled(undefined, false), false)
