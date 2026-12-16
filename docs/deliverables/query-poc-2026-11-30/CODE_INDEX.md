@@ -17,7 +17,7 @@
 | `pipeline/rolling_identity_counts.py` | 按日期段滚动去重 UID 和对话 ID。 |
 | `pipeline/scene_annotation.py` | 把场景分类结果合并回原始 Query 记录。 |
 | `pipeline/scene_refresh_job.py` | 对数据库导出的新 CSV 幂等分类并刷新场景、BU 历史。 |
-| `pipeline/scene_remote_client.py` | 通过环境变量中的 API Key 调用线上 Query 分类服务。 |
+| `pipeline/scene_remote_client.py` | 对接已配置 API Key 的在线分类服务，提交、轮询并下载结果。 |
 | `pipeline/scene_stats.py` | 统计最终五场景分布和主动／被动口径。 |
 | `pipeline/stats_engine.py` | 生成上传文件的基础统计和维度分布。 |
 | `pipeline/sync_scene_summary.py` | 同步最终场景汇总到看板历史。 |
@@ -94,6 +94,7 @@
 | `workbench/routes/pipeline.js` | 提供 Query 统计、明细、上传标注、任务监控和下载 API。 |
 | `workbench/scripts/scene-upload-job.py` | 将上传 CSV／Excel 交给在线分类服务并校验三级结果。 |
 | `workbench/scripts/scene_query_index.py` | 构建 SQLite Query 明细索引，支持场景和关键词检索。 |
+| `workbench/scripts/scene_remote_client.py` | 上传标注自带的在线分类客户端，提交、轮询并下载任务结果。 |
 | `workbench/skills/lexiang_scene_classify.js` | 调用有 API Key 的在线五场景服务处理上传文件。 |
 | `workbench/skills/pipeline_task_read.js` | 让助手只读本人上传任务及定时任务运行记录。 |
 | `workbench/skills/quality_analysis.js` | 让助手读取真实质量指标；缺数据时返回不可用。 |
