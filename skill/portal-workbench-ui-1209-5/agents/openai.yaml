@@ -1,0 +1,6 @@
+interface:
+  display_name: "联想门户工作台统一 Skill 1209-5"
+  short_description: "PM、UI 与研发共用的门户筛选、页面布局和 Vue 组件基线"
+  default_prompt: "使用 $portal-workbench-ui-1209-5 维护门户工作台的已授权范围，并按对应合同校验权限入口、AI 助手或页面组件。"
+policy:
+  allow_implicit_invocation: true

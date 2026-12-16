@@ -1,0 +1,108 @@
+{
+  "projectId": "lexiang-workbench",
+  "skillId": "portal-workbench-ui",
+  "skillVersion": "2026-12-09",
+  "skillRelease": "1209-5",
+  "baselineName": "1202-filter-and-list-layout",
+  "updatedAt": "2026-12-09",
+  "candidateRequirement": "2026-12-02-filter-and-list-layout",
+  "referenceBaseline": {
+    "projectRelease": "1202",
+    "appRootHint": "vue-app"
+  },
+  "audiences": [
+    "pm",
+    "ui-ux",
+    "frontend-development",
+    "review-qa"
+  ],
+  "distributionPolicy": "single-authoritative-skill",
+  "compatibilityPolicy": "portable-target-repository",
+  "sharedRoleComponentLibrary": "assets/vue-content-slot-components",
+  "productSourceWritePolicy": "development-request-with-identified-target-authorizes-in-scope-edits",
+  "inheritedDesignContract": "portal-workbench-ui-1130",
+  "maintenanceNote": "1209-5 unified distribution extends the 1202 baseline with verified user profile rules, procurement filters and dialog focus restoration",
+  "confirmedSupplements": [
+    {
+      "date": "2026-11-09",
+      "contract": "references/filter-placeholder-contract.md",
+      "scope": "query/filter regions; preserve stacked labels in business forms and existing permission approval filter exception"
+    },
+    {
+      "date": "2026-11-12",
+      "contract": "SKILL.md",
+      "scope": "Skill upgrades do not trigger redesign or migration of approved pages; apply new rules only to new content and explicitly requested changes; preserve approved behavior outside that scope"
+    },
+    {
+      "date": "2026-11-12",
+      "contract": "references/design-guard.md",
+      "scope": "User-authorized local Skill audit: current-rule precedence, optional Git baseline comparison, declaration checks and reference FormControl error association; no product page migration"
+    },
+    {
+      "date": "2026-11-24",
+      "contract": "references/filter-placeholder-contract.md",
+      "scope": "responsive columns, two visible rows, single expand control, action alignment, and audit of equivalent filters"
+    },
+    {
+      "date": "2026-11-24",
+      "contract": "references/style-contract.md",
+      "scope": "responsive trend geometry and metric-card hierarchy"
+    },
+    {
+      "date": "2026-11-27",
+      "contract": "references/filter-placeholder-contract.md",
+      "scope": "align the full action group with the last visible filter row when space permits, including three fields in a four-column grid"
+    },
+    {
+      "date": "2026-11-30",
+      "contract": "references/workbench-interactions.md",
+      "scope": "AI header avatar, expand and restore symbols, visible restore label, and one aligned status outside the latest answer"
+    },
+    {
+      "date": "2026-11-30",
+      "contract": "references/permission-aware-entry-layout.md",
+      "scope": "existing permissions and container-based layout for account workspace and portal home entry cards"
+    },
+    {
+      "date": "2026-11-30",
+      "contract": "references/1130-cms-member-list-interactions.md",
+      "scope": "CMS directory, filter, and log patterns; member list toolbar, row actions, and local interaction flows"
+    },
+    {
+      "date": "2026-12-01",
+      "contract": "references/1201-overview-and-migration-patterns.md",
+      "scope": "Enterprise overview panel as the visual reference for warranty metrics, API usage and user portrait; migration checks for dictionaries, selection, directory width and action scope"
+    },
+    {
+      "date": "2026-12-01",
+      "contract": "references/content-slot-component-library.md",
+      "scope": "Review reuse before adding components, record scoped project implementation separately from Skill assets, and promote confirmed cross-page rules into their design contracts"
+    },
+    {
+      "date": "2026-12-02",
+      "contract": "references/1202-filter-and-list-patterns.md",
+      "scope": "Twenty local filter reviews, shared FilterLayout with separate draft and applied state, existing ContentPageHeader mapping, and five page-specific refinements"
+    },
+    {
+      "date": "2026-12-02",
+      "contract": "references/1130-to-1202-design-decisions.md",
+      "scope": "Cumulative contract index, member registration asset editor layout, and locally reviewed Lenovo and EPP product role and state interactions"
+    },
+    {
+      "date": "2026-12-08",
+      "contract": "references/components.md",
+      "scope": "Six-character sidebar label limit for every menu level, full-name tooltips on truncated labels, and approved sidebar brand marks"
+    },
+    {
+      "date": "2026-12-08",
+      "contract": "references/content-slot-design-contract.md",
+      "scope": "Sales Workbench customer proxy flow: retain the existing shell and member tab, render the directory in the content slot, and retain applied filters on return; see components.md for the supporting-document upload pattern"
+    },
+    {
+      "date": "2026-12-09",
+      "contract": "references/1209-5-user-profile-and-procurement.md",
+      "scope": "separate draft and applied rules; contextual rule relations, aligned overview dialogs, grouped one-sided date filters, member-isolated cart continuity and modal focus restoration"
+    }
+  ],
+  "pairedProject": "lexiang-new-1209-5"
+}
