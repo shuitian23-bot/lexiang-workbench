@@ -1,0 +1,1 @@
+import{af as t,a5 as a,ag as s}from"./index-DSNcjjuc.js";const n=t(()=>window.localStorage,a),r=t(()=>window.sessionStorage,a);function c(o){return!a||o===null?o:o.startsWith(s)?o.slice(s.length):""}export{n as a,c as b,r as p};
