@@ -18,12 +18,26 @@ export function formatScheduleTime(timestamp: number): string {
   return new Date(timestamp + offset).toISOString().slice(0, 16).replace('T', ' ')
 }
 
-export function describeSchedule(rule: ScheduleRule): string {
-  if (rule.kind === 'once') return formatScheduleTime(rule.at) + '（单次）'
-  const frequency = rule.kind === 'weekly' ? '每周' + weekdays[rule.weekday]
+function frequencyLabel(rule: Exclude<ScheduleRule, { kind: 'once' }>) {
+  return rule.kind === 'weekly' ? '每周' + weekdays[rule.weekday]
     : rule.kind === 'monthly' ? '每月' + rule.day + '日'
       : rule.kind === 'weekdays' ? '工作日' : '每天'
-  return frequency + ' ' + pad(rule.hour) + ':' + pad(rule.minute)
+}
+
+function clockLabel(rule: Clock) {
+  return pad(rule.hour) + ':' + pad(rule.minute)
+}
+
+export function describeSchedule(rule: ScheduleRule): string {
+  if (rule.kind === 'once') return formatScheduleTime(rule.at) + '（单次）'
+  return frequencyLabel(rule) + ' ' + clockLabel(rule)
+}
+
+// Keep the Beijing calendar date when the user changes only the time in a later turn.
+export function scheduleParts(rule: ScheduleRule, now: number) {
+  if (rule.kind !== 'once') return { frequency: frequencyLabel(rule), clock: clockLabel(rule) }
+  const days = (dayStart(rule.at) - dayStart(now)) / dayMs
+  return { frequency: ['今天', '明天', '后天'][days], clock: formatScheduleTime(rule.at).slice(-5) }
 }
 
 export function nextOccurrence(rule: ScheduleRule, after: number): number | null {
@@ -54,6 +68,22 @@ function numeral(value: string): number {
 // 将周期与紧跟的时刻配对，避免把“每天9点汇总今天订单”中的“今天”当成第二次触发。
 const marker = /每(?:个)?(?:工作日|天|日|(?=早|晚)|(?:星期|周|礼拜)\s*([一二三四五六七日天]|[1-7](?![\d:：]))?|月(?:\s*([零〇一二两三四五六七八九十\d]+)\s*[号日])?)|工作日|[今明后][天日]|[今明](?=早|晚)/g
 const clock = /^\s*(?:[的在于]\s*)?(?:北京时间\s*)?(?:(凌晨|早上?|上午|中午|下午|晚上?|傍晚)\s*)?([零〇一二两三四五六七八九十\d]+)\s*(?:[:：](\d{2})(?![\d:：])|[点时](?:钟|\s*(半|[一三13]刻|[零〇一二两三四五六七八九十\d]+\s*分|\d{1,2}(?!\d)))?)/
+// Share the clock grammar with conversational setup. A daypart alone is a
+// useful constraint, but is not an executable clock.
+export function scheduleFragments(input: string) {
+  return Array.from(input.matchAll(marker), match => {
+    const rest = input.slice(match.index + match[0].length)
+    const time = clock.exec(rest)?.[0] || ''
+    const daypart = time ? '' : rest.match(/^\s*(凌晨|早上?|上午|中午|下午|晚上?|傍晚)/)?.[1] || ''
+    const period = match[0].replace(/^每个/, '每').replace('每工作日', '工作日').replace(/星期|礼拜/, '周')
+    const frequency = period === '每' || period === '每日' ? '每天'
+      : period === '明' || period === '今' ? period + '天' : period
+    const after = time ? rest.slice(time.length) : rest.trimStart().slice(daypart.length)
+    const slot = daypart === '早' || daypart === '晚' ? daypart + '上' : daypart
+    return { frequency, time, daypart: slot, before: input.slice(0, match.index), after }
+  })
+}
+
 const relative = /(?<![零〇一二两三四五六七八九十\d.+-])([零〇一二两三四五六七八九十\d.+-]+)\s*(分钟|小时)后/g
 
 function readClock(match: RegExpExecArray): Clock | null {

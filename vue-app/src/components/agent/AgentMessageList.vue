@@ -45,6 +45,16 @@
             :class="{ 'ai-structured-msg': isStructuredMessage(msg), 'ai-typewriter-msg': isTypewriterMessage(msg), 'ai-typewriter-done': isTypewriterDone(msg, idx) }"
           >
             <div class="ai-answer-body" v-html="renderMsg(msg, idx)"></div>
+            <div v-if="msg.scheduleTrial && canConfirmSchedule && idx === messages.length - 1" class="ai-task-actions">
+              <button type="button" class="btn btn-primary" :disabled="loading" @click="$emit('confirm-schedule', msg.id)">
+                确认结果并保存
+              </button>
+            </div>
+            <AgentScheduleList
+              v-if="msg.scheduleList && msg.role === 'assistant'"
+              :owner="msg.scheduleOwner"
+              @configure="$emit('configure-schedule')"
+            />
             <AgentTaskCard
               v-if="msg.task && canShowStructuredContent(msg, idx)"
               :task="msg.task"
@@ -193,6 +203,7 @@ import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import AgentConversationStates from '@/components/agent/AgentConversationStates.vue'
 import AgentActivityIcon from '@/components/agent/AgentActivityIcon.vue'
 import { groupAgentReplies, collectAgentProcessItems, currentAgentExecutionState, currentAgentTaskExecutionState } from '@/utils/agentProcess'
+import AgentScheduleList from '@/components/agent/AgentScheduleList.vue'
 import AgentTaskCard from '@/components/agent/AgentTaskCard.vue'
 import AgentResultContactDialog from '@/components/agent/AgentResultContactDialog.vue'
 import { AI_REPORT_ARTIFACTS, DEMO_REPORT_SKILL_NAMES } from '@/stores/ai'
@@ -203,6 +214,7 @@ import {
 } from '@/utils/messageTimestamp'
 
 const props = defineProps({
+  canConfirmSchedule: { type: Boolean, default: false },
   messages: { type: Array, default: () => [] },
   loading: { type: Boolean, default: false },
   activityItems: { type: Array, default: () => [] },
@@ -210,7 +222,7 @@ const props = defineProps({
   conversationId: { type: String, default: '' }
 })
 
-const emit = defineEmits(['quick-send', 'open-report', 'download-report', 'run-action'])
+const emit = defineEmits(['confirm-schedule', 'configure-schedule', 'quick-send', 'open-report', 'download-report', 'run-action'])
 
 function forwardTaskDecision(decision) {
   emit('run-action', { type: 'auth_task_decide', label: '任务授权', decision })
@@ -269,7 +281,7 @@ const typewriterTimers = new Map()
 const todoExpanded = ref(true)
 const welcomeAt = ref(new Date().toISOString())
 const messageTime = createMessageTimestampResolver()
-const showWelcome = computed(() => !props.messages.some(msg => msg.role === 'user' && !msg.demoReportQuery))
+const showWelcome = computed(() => !props.messages.some(msg => msg.scheduleOwner || (msg.role === 'user' && !msg.demoReportQuery)))
 const latestTodoMessage = computed(() => [...props.messages]
   .reverse()
   .find(message => message?.role === 'assistant' && message.todoList) || null
@@ -288,6 +300,13 @@ function scrollToBottom() {
     const el = messagesEl.value
     if (!el || !followLatest.value) return
     const latestIndex = props.messages.length - 1
+    if (props.messages[latestIndex]?.scheduleList) {
+      const card = el.querySelector('[data-agent-message-index="' + latestIndex + '"]')
+      if (card) {
+        el.scrollTop += card.getBoundingClientRect().top - el.getBoundingClientRect().top - el.clientTop
+        return
+      }
+    }
     const task = props.messages[latestIndex]?.task
     if (task?.expiresAt > Date.now() && task.requests?.some(request => request.status === 'pending')) {
       const message = el.querySelector(`[data-agent-message-index="${latestIndex}"]`)
@@ -305,6 +324,12 @@ function scrollToBottom() {
   })
 }
 
+watch(() => props.messages.at(-1)?.id, () => {
+  if (props.messages.at(-1)?.scheduleOwner) {
+    followLatest.value = true
+    scrollToBottom()
+  }
+}, { immediate: true })
 watch(() => props.messages, scrollToBottom, { deep: true })
 watch(() => props.loading, scrollToBottom)
 watch(liveProcessKey, () => { followLatest.value = true; scrollToBottom() })
@@ -419,7 +444,8 @@ function syncTypewriterMessages() {
 
 function isStructuredMessage(msg) {
   return Boolean(
-    msg?.artifacts?.length
+    msg?.scheduleList
+    || msg?.artifacts?.length
     || msg?.activityItems?.length
     || msg?.actionItems?.length
     || msg?.todoList

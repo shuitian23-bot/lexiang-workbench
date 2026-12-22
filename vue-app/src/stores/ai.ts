@@ -15,7 +15,7 @@ import { createEmployeeCertificationReport } from '@/services/skillApplicationRe
 import { applyTaskDecision, expireTask, updateTaskRequest, type AiTaskBlock, type TaskDecision, type TaskRequest } from '@/stores/aiTaskAuthorization'
 
 type AnyRecord = Record<string, unknown>
-type ShortcutLabel = '今日指标' | '查数据' | '商品管理' | '知识库' | 'CMS' | '运营建议'
+type ShortcutLabel = '今日指标' | '我的定时任务' | '查数据' | '商品管理' | '知识库' | 'CMS' | '运营建议'
 type MessageRole = 'user' | 'assistant'
 type ConversationActivityKind = 'thinking' | 'tool_call' | 'tool_result' | 'follow_up' | 'confirm' | 'streaming' | 'error'
 type ConversationActivityStatus = 'pending' | 'running' | 'done' | 'failed' | 'blocked'
@@ -43,6 +43,8 @@ interface AiMessage {
   at: string
   renderMode?: 'typewriter'
   scheduleOwner?: string
+  scheduleList?: boolean
+  scheduleTrial?: boolean
   demoReportQuery?: boolean
   demoReportEntry?: boolean
   feedbackQuery?: string
@@ -412,8 +414,9 @@ export const useAIStore = defineStore('ai', () => {
   const activeShortcut = ref('')
   const pendingShortcut = ref('')
   // ---- 快捷标签列表 ----
-  const shortcuts = ref<ShortcutLabel[]>(['今日指标', '查数据', '商品管理', '知识库', 'CMS', '运营建议'])
+  const shortcuts = ref<ShortcutLabel[]>(['今日指标', '我的定时任务', '查数据', '商品管理', '知识库', 'CMS', '运营建议'])
   const shortcutQueries: Record<ShortcutLabel, string> = {
+    '我的定时任务': '在 AI 助手中查看我的定时任务',
     '今日指标': '查看当前页面的今日核心指标，先给出异常项和需要我确认的下一步动作。',
     '查数据': '基于当前页面查询关键数据，请先说明查询口径、时间范围和可用筛选项。',
     '商品管理': '进入商品管理任务模式，请先确认要配置的商品范围、影响页面和发布前确认步骤。',
@@ -427,7 +430,31 @@ export const useAIStore = defineStore('ai', () => {
   let queueSeq = 0
 
   // ---- 输入框 placeholder ----
-  const inputPlaceholder = computed(() => '描述你要查询、生成或配置的任务...')
+  const inputPlaceholder = computed(() => {
+    const draft = schedules.setup
+    if (!draft) return '描述你要查询、生成或配置的任务...'
+    if (draft.reviewAt) return '回复“确认创建”，或告诉我想改什么'
+    if (draft.frequency) return '例如，上午9点'
+    if (draft.clock) return '例如，每周一'
+    return draft.instruction ? '例如，每个工作日上午9点' : '例如，汇总昨日订单并生成日报'
+  })
+
+  function showScheduleList() {
+    if (!usageAccount.user || usageNoticeOpen.value || !_ensureUsageConsent(showScheduleList)) return
+    toggleOpen(true)
+    schedules.resetDialogue()
+    schedules.refresh()
+    _recordMessage('assistant', '**我的定时任务**', { scheduleOwner: schedules.scope, scheduleList: true, resultContact: null })
+  }
+
+  function startScheduleSetup() {
+    if (!usageAccount.user || usageNoticeOpen.value || !_ensureUsageConsent(startScheduleSetup)) return
+    toggleOpen(true)
+    if (loading.value) return usageAccount.notify('请等当前回答结束后再配置定时任务。')
+    if (attachedFiles.value.length) return usageAccount.notify('请先发送或移除输入框中的附件，再配置定时任务。')
+    const reply = schedules.respond('帮我配置一个定时任务')
+    if (reply) _recordMessage('assistant', reply.text, { scheduleOwner: schedules.scope, resultContact: null })
+  }
 
   // ===== toggleOpen（对应原 toggleAI）=====
   function toggleOpen(forceState?: boolean) {
@@ -727,6 +754,10 @@ export const useAIStore = defineStore('ai', () => {
 
   async function runTaskAction(action: TaskAction, pageId = '', context: AiRuntimeContext = {}) {
     if (!action) return
+    if (action.type === 'navigate' && action.value === 'agent.scheduledTasks' && action.label === '查看我的定时任务') {
+      showScheduleList()
+      return
+    }
     if (_isScenarioAction(action)) {
       _resolveScenarioApplication(action)
       return
@@ -795,6 +826,7 @@ export const useAIStore = defineStore('ai', () => {
 
   function sendShortcut(label: ShortcutLabel, pageId: string, context: AiRuntimeContext = {}) {
     if (usageNoticeOpen.value && pendingUsageOperation) return
+    if (label === '我的定时任务') return showScheduleList()
     pendingShortcut.value = label
     quickSend(shortcutQueries[label] || `在「${label}」范围内分析当前页面，并告诉我下一步需要确认什么。`, pageId, context)
   }
@@ -1340,6 +1372,39 @@ export const useAIStore = defineStore('ai', () => {
     })
   }
 
+  function confirmScheduleTrial(messageId: string) {
+    const latest = messages.value[messages.value.length - 1]
+    if (loading.value || !latest?.scheduleTrial || latest.id !== messageId || latest.scheduleOwner !== schedules.scope
+      || !schedules.setup?.trial || !_ensureUsageConsent(() => confirmScheduleTrial(messageId))) return
+    _respondToSchedule('确认创建')
+  }
+
+  function _respondToSchedule(text: string, context: AiRuntimeContext = {}) {
+    const schedule = schedules.respond(text)
+    if (!schedule) return false
+    const scheduleOwner = schedules.scope
+    _recordMessage('user', text, { scheduleOwner })
+    const openPage = schedule.openList && /打开.*定时任务.*(?:页面|页签)/.test(text)
+    if (schedule.openList && !openPage) {
+      showScheduleList()
+      return true
+    }
+    _recordMessage('assistant', schedule.text, {
+      scheduleOwner,
+      scheduleTrial: Boolean(schedule.setup?.trial),
+      resultContact: null,
+      actionItems: schedule.setup || schedule.pending || schedule.openList ? []
+        : [{ type: 'navigate', value: 'agent.scheduledTasks', label: '查看我的定时任务' }]
+    })
+    if (openPage) {
+      setWorkspaceExpanded(false)
+      usageAccount.setActiveTempTab(null)
+      usageAccount.setActiveStaticTab('agent.scheduledTasks')
+      context.router?.push('/agent/scheduled-tasks')
+    }
+    return true
+  }
+
   function _tryLocalCommand(payload: ComposerPayload, context: AiRuntimeContext = {}) {
     const text = payload.text || payload.userMsg || ''
     if (payload.pageId === 'pipeline.annotate' && selectedQueryEvidence.value && import.meta.env.DEV
@@ -1349,25 +1414,8 @@ export const useAIStore = defineStore('ai', () => {
       _recordMessage('assistant', '本地预览已展示当前图表的真实代表 Query。继续追问需要连接工作台 AI 会话服务；这里不会生成示例结论。')
       return true
     }
-    if (payload.fileName) schedules.resetDialogue()
-    const schedule = payload.fileName ? null : schedules.respond(text)
-    if (schedule) {
-      const scheduleOwner = schedules.scope
-      _recordMessage('user', payload.userMsg, { scheduleOwner })
-      _recordMessage('assistant', schedule.text, {
-        scheduleOwner,
-        resultContact: null,
-        actionItems: schedule.openList || payload.pageId === 'agent.scheduledTasks' ? []
-          : [{ type: 'navigate', value: 'agent.scheduledTasks', label: '查看我的定时任务' }]
-      })
-      if (schedule.openList) {
-        setWorkspaceExpanded(false)
-        usageAccount.setActiveTempTab(null)
-        usageAccount.setActiveStaticTab('agent.scheduledTasks')
-        context.router?.push('/agent/scheduled-tasks')
-      }
-      return true
-    }
+    if (payload.fileName || (payload.shortcut && text === shortcutQuery(payload.shortcut))) schedules.resetDialogue()
+    if (!payload.fileName && _respondToSchedule(text, context)) return true
     if (/批量授权.*(?:演示|示例)|(?:演示|示例).*批量授权/.test(text)) {
       _recordMessage('user', payload.userMsg)
       _recordMessage('assistant', '授权后将继续执行本次 Skill，完成查询、汇总和结果导出。', {
@@ -2364,7 +2412,7 @@ ${reply || _reportIntentReply(payload)}
     queuedMessages, queueNotice, taskLogs, activityItems, skillTuneConfirmation,
     panelWidth, autoCollapsedSidebar,
     inputText, attachedFile, attachedFiles, activeShortcut, shortcuts, inputPlaceholder,
-    toggleOpen, openPanelForOnboarding, restoreState, maxPanelWidth, setPanelWidth,
+    toggleOpen, startScheduleSetup, confirmScheduleTrial, openPanelForOnboarding, restoreState, maxPanelWidth, setPanelWidth,
     newConversation, send, stopCurrentResponse, quickSend, showQueryEvidence, clearQueryEvidence, setQueryAnalysisContext, sendShortcut, runTaskAction, applyScenarioPackage,
     setShortcut, shortcutQuery, attachFile, clearFile,
     seedDemoReportCards, openReportArtifact,

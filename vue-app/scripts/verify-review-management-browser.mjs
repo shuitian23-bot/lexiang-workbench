@@ -36,7 +36,7 @@ try {
   report.cases.push('Authenticated direct route and first-level menu are visible')
   const reviewsMenu = page.locator('.nav-group[data-group="reviews"]')
   assert.deepEqual(await reviewsMenu.locator('.nav-sub .nav-item').allTextContents().then(items => items.map(text => text.trim())), ['评价总结', '辅助生成'])
-  assert.deepEqual(await page.locator('#sidebar-nav .nav-group').evaluateAll(nodes => nodes.map(node => node.dataset.group)), ['dashboard', 'geo', 'employee', 'lead', 'order', 'advertising', 'aiinspect', 'reviews'])
+  assert.deepEqual(await page.locator('#sidebar-nav .nav-group').evaluateAll(nodes => nodes.map(node => node.dataset.group)), ['workbench_settings', 'dashboard', 'geo', 'employee', 'lead', 'order', 'advertising', 'aiinspect', 'reviews', 'sales'])
   report.cases.push('Exactly two review menu children; existing default menu labels and order retained')
 
   const summary = page.locator('.review-summary-page')

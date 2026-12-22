@@ -192,9 +192,34 @@ test('A valid full-workbench browser marker restores all administrator menus on 
   assert.equal(page.store.user, 'admin')
   assert.equal(page.store.role, '平台管理员')
   assert.deepEqual(plain(page.store.permissions), ['*'])
-  assert.deepEqual(Object.keys(page.store.filteredMenuTree), ['dashboard', 'geo', 'employee', 'lead', 'productManagement', 'privateCustomization', 'order', 'advertising', 'dataCenter', 'aiinspect', 'promotion', 'reviews', 'sales'])
+  assert.deepEqual(Object.keys(page.store.filteredMenuTree), ['workbench_settings', 'dashboard', 'geo', 'employee', 'lead', 'productManagement', 'privateCustomization', 'order', 'advertising', 'dataCenter', 'aiinspect', 'promotion', 'reviews', 'sales'])
   assert.equal(page.requests.length, 0)
   assert.equal(page.paths.routerBase, '/admin-vue/poc/workbench/')
+})
+
+test('Personal schedules appear only in the signed-in settings group and keep the existing menu permissions', async () => {
+  const demo = mount({ marker: true })
+  await demo.visit()
+  const settings = demo.store.filteredMenuTree.workbench_settings
+  const id = 'agent.scheduledTasks'
+  assert.equal(settings.label, '工作台配置')
+  assert.deepEqual(Object.keys(settings.children), [id])
+  assert.equal(settings.children[id].label, '我的定时任务')
+  assert.equal(settings.children[id].path, '/agent/scheduled-tasks')
+  assert.equal(Object.values(demo.store.filteredMenuTree).filter(g => g.children[id]).length, 1)
+  demo.store.setActiveStaticTab(id)
+  assert.equal(demo.store.staticTabs.find(tab => tab.id === id).groupLabel, settings.label)
+
+  const normal = mount({ pathname: '/admin-vue/portal/home', serverUser: 'ordinary' })
+  assert.equal(normal.store.filteredMenuTree.workbench_settings, undefined)
+  await normal.visit()
+  assert.deepEqual(Object.keys(normal.store.filteredMenuTree).slice(0, 2), ['workbench_settings', 'dashboard'])
+  assert.deepEqual(plain(normal.store.filteredMenuTree.workbench_settings.children), {
+    [id]: { label: '我的定时任务', path: '/agent/scheduled-tasks' }
+  })
+  assert.equal(normal.store.filteredMenuTree.sales.children['sales.customerOrders'].path, '/sales/customer-orders')
+  await normal.store.logout()
+  assert.equal(normal.store.filteredMenuTree.workbench_settings, undefined)
 })
 
 test('Full-workbench refresh restores the explicit demo marker but never legacy preview_user', async () => {

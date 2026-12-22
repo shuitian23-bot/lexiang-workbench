@@ -11,6 +11,7 @@ import SectionHeader from '@/components/content/SectionHeader.vue'
 import StatusTag from '@/components/content/StatusTag.vue'
 import { vModalOverflowState } from '@/directives/modalOverflowState'
 import { describeSchedule, formatScheduleTime } from '@/services/scheduleClock'
+import { trialScope } from '@/services/scheduleTrial'
 import { taskStatus, type ScheduledTask } from '@/services/scheduledTasks'
 import { useAIStore } from '@/stores/ai'
 import { useScheduledTasksStore } from '@/stores/scheduledTasks'
@@ -65,9 +66,9 @@ async function showTask(id: string) {
 
 <template>
   <div class="scheduled-tasks page-flow">
-    <ContentPageHeader title="我的定时任务" description="点击任务名称查看执行记录和结果。创建或取消任务，请告诉 AI 助手。">
-      <template v-if="!ai.open" #actions>
-        <button type="button" class="btn btn-primary" @click="ai.toggleOpen(true)">打开 AI 助手</button>
+    <ContentPageHeader title="我的定时任务" description="点击任务名称查看执行记录和结果。配置或取消任务，请在 AI 助手中完成。">
+      <template #actions>
+        <button type="button" class="btn btn-primary" @click="ai.startScheduleSetup()">用 AI 助手配置</button>
       </template>
     </ContentPageHeader>
 
@@ -115,7 +116,7 @@ async function showTask(id: string) {
       </template>
     </ListSurface>
     <div class="schedule-help">
-      <p>试着对 AI 助手说“每周一上午9点生成销售周报”。要停止时，说“取消销售周报”，核对后回复“确认取消”。</p>
+      <p>告诉 AI 助手任务内容和时间，核对试运行结果、数据范围和 Skill 后确认保存。可直接问“订单日报上次的结果”，或说“停用订单日报”。</p>
       <p>任务仅保存在当前浏览器。工作台打开时模拟执行，重新打开时补记到期记录，不会发送真实通知。</p>
     </div>
 
@@ -142,6 +143,15 @@ async function showTask(id: string) {
               <dt>下次执行</dt><dd>{{ formatScheduleTime(selected.nextAt) }}</dd>
             </template>
           </dl>
+          <template v-if="selected.approvedTrial">
+            <SectionHeader title="已确认的试运行" description="试运行仅用于核对，不计入正式执行记录。" />
+            <dl>
+              <dt>试运行时间</dt><dd>{{ formatScheduleTime(selected.approvedTrial.at) }}</dd>
+              <dt>试运行结果</dt><dd>{{ selected.approvedTrial.output }}</dd>
+              <dt>执行数据范围</dt><dd>{{ trialScope(selected.approvedTrial) }}</dd>
+              <dt>调用的 Skill</dt><dd>{{ selected.approvedTrial.skills.join('、') }}（模拟）</dd>
+            </dl>
+          </template>
           <SectionHeader title="执行记录" description="保留最近 20 次模拟执行结果，所有数据均为演示。" />
           <ol v-if="selected.runs.length" class="schedule-runs">
             <li v-for="run in selected.runs" :key="run.at">

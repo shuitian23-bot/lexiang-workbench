@@ -178,7 +178,10 @@ try {
   }
   assert.equal(await button('进入营销专家').count(), 0)
   assert.equal(await page.locator('#ai-messages').count(), 0, 'A fresh conversation shows expert selection instead of demo chat')
-  assert.equal(await page.getByRole('toolbar', { name: '快捷查询' }).count(), 0, 'Generic shortcuts are hidden on the expert selection')
+  const shortcuts = page.getByRole('toolbar', { name: '快捷查询' })
+  assert.equal(await shortcuts.count(), 1)
+  await button('我的定时任务', shortcuts).waitFor()
+  assert.equal(await shortcuts.getByRole('button').count(), 7, 'The full-screen expert directory retains assistant shortcuts')
   assert.equal(await page.getByText('工作台说明', { exact: true }).count(), 0)
   assert.equal(await page.getByText(/我准备了质量分析和运营总览两份默认报告/).count(), 0)
   const genericInputSize = await checkFullScreenInputSize('通用助手')

@@ -156,8 +156,8 @@ test('account workspace separates creation and management rows responsively', as
   const narrowStyles = css.slice(narrowStylesStart, narrowStylesEnd)
 
   assert.equal((footer.match(/account-hub-card-create/g) ?? []).length, 2)
-  assert.equal((footer.match(/account-hub-card-manage/g) ?? []).length, 6)
-  assert.match(footer, /open-scheduled-tasks[\s\S]*?<b>我的定时任务<\/b>/)
+  assert.equal((footer.match(/account-hub-card-manage/g) ?? []).length, 5)
+  assert.doesNotMatch(footer, /open-scheduled-tasks|我的定时任务/)
   assert.match(footer, /@click="\$emit\('open-onboarding'\)"[\s\S]*?<b>新手指引<\/b>/)
   assert.match(footer, /@click="\$emit\('open-usage-dashboard'\)"[\s\S]*?<b>Skill使用数据看板<\/b>/)
   assert.doesNotMatch(footer, /open-usage-creators/)

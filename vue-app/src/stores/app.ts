@@ -230,6 +230,16 @@ export const MENU_TREE: Record<MenuGroupKey, MenuGroup> = {
   }
 }
 
+const settingsLabel = '工作台配置'
+const scheduledTasksPage = { label: '我的定时任务', path: '/agent/scheduled-tasks' }
+
+// 仅在已登录用户的侧栏显示个人任务，不改变权限目录。
+const personalSettings: MenuGroup = {
+  label: settingsLabel,
+  icon: menuIcon('<path d="M3 6h2m4 0h8M3 14h8m4 0h2"/><circle cx="7" cy="6" r="2"/><circle cx="13" cy="14" r="2"/>'),
+  children: { 'agent.scheduledTasks': scheduledTasksPage }
+}
+
 const DEFAULT_USER_PROFILE_DETAIL_PATH = '/lead/user-profile-detail'
 let userProfileDetailPath = DEFAULT_USER_PROFILE_DETAIL_PATH
 
@@ -246,7 +256,7 @@ export function pageIdToPath(pageId: PageId) {
     'agent.skillCreate': '/agent/skill-create',
     'agent.scenarioPackageCreate': '/agent/scenario-package-create',
     'agent.permissions': '/agent/permissions',
-    'agent.scheduledTasks': '/agent/scheduled-tasks',
+    'agent.scheduledTasks': scheduledTasksPage.path,
     'agent.usageDashboard': '/agent/usage-dashboard',
     'dashboard.query': '/hidden/dashboard/query',
     'dashboard.behavior': '/hidden/dashboard/behavior',
@@ -281,7 +291,7 @@ export function getPageLabel(pageId: PageId) {
     'agent.skillCreate': 'Skill 创建',
     'agent.scenarioPackageCreate': '场景技能包创建',
     'agent.permissions': '权限管理',
-    'agent.scheduledTasks': '我的定时任务',
+    'agent.scheduledTasks': scheduledTasksPage.label,
     'agent.usageDashboard': 'Skill使用数据看板',
     'portal.home': '联想门户工作台',
     'dashboard.query': 'Query 明细',
@@ -311,6 +321,7 @@ export function getPageLabel(pageId: PageId) {
 
 // 对应原 workspaceStaticGroupLabel()
 export function getGroupLabel(pageId: PageId) {
+  if (pageId === 'agent.scheduledTasks') return settingsLabel
   if (pageId === 'lead.userProfileDetail') return MENU_TREE.lead.label
   const groupLabelMap: Record<string, string> = { agent: 'AI 助手', portal: '首页', sales: '销售工作台' }
   for (const g of Object.values(MENU_TREE)) {
@@ -370,7 +381,7 @@ export const useAppStore = defineStore('app', () => {
       ? { ...existingMenus, reviews: MENU_TREE.reviews }
       : existingMenus
     // Preserve the existing sales entry's visibility for signed-in workbench users.
-    return user.value ? { ...withReviews, sales: MENU_TREE.sales } : withReviews
+    return user.value ? { workbench_settings: personalSettings, ...withReviews, sales: MENU_TREE.sales } : withReviews
   })
 
   // ===== 对应原 loadUserContext() =====

@@ -45,15 +45,6 @@
             </button>
           </div>
           <div class="account-hub-row">
-            <button type="button" class="account-hub-card account-hub-card-manage" @click="$emit('open-scheduled-tasks')">
-              <span class="account-hub-icon account-hub-create-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
-                </svg>
-              </span>
-              <b>我的定时任务</b>
-              <small>查看执行计划、历史记录和结果。通过 AI 助手创建或取消。</small>
-            </button>
             <button v-if="canViewUsageDashboard || canViewUsageContacts" type="button" class="account-hub-card account-hub-card-manage" @click="$emit('open-usage-dashboard')">
               <span class="account-hub-icon account-hub-create-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -135,7 +126,6 @@ defineEmits([
   'open-skill-manager',
   'open-permission-manager',
   'open-usage-dashboard',
-  'open-scheduled-tasks',
   'open-onboarding',
   'open-poc-log'
 ])

@@ -101,6 +101,9 @@
       :current-page-id="route.meta?.pageId || ''"
       :conversation-id="aiStore.localConvId"
       @quick-send="quickSend"
+      :can-confirm-schedule="Boolean(schedules.setup?.trial)"
+      @confirm-schedule="aiStore.confirmScheduleTrial"
+      @configure-schedule="aiStore.startScheduleSetup()"
       @open-report="openReportArtifact"
       @download-report="downloadReportArtifact"
       @run-action="runTaskAction"
@@ -116,7 +119,7 @@
       :attached-file="attachedFile"
       :attached-files="attachedFiles"
       :active-shortcut="activeShortcut"
-      :shortcuts="showExpertSelection || showMarketingExpert ? [] : shortcuts"
+      :shortcuts="shortcuts"
       :input-placeholder="composerPlaceholder"
       :queued-messages="showMarketingExpert ? marketingExpert?.queue : queuedMessages"
       :queue-notice="queueNotice"
@@ -461,7 +464,10 @@ function quickSend(text) {
 }
 
 function sendShortcut(label) {
+  // Shortcuts belong to the assistant; keep the expert and its draft mounted.
+  if (showMarketingExpert.value) marketingExpertOpen.value = false
   aiStore.sendShortcut(label, route.meta?.pageId || '', { router, appStore })
+  if (label === '我的定时任务') focusComposer()
 }
 
 function runTaskAction(action) {
@@ -473,6 +479,9 @@ const historyVisible = ref(false)
 const historyList    = ref([])
 const pendingDeleteId = ref('')
 const lastDeletedConversation = ref(null)
+watch(() => schedules.setup, draft => {
+  if (draft && aiOpen.value && !showMarketingExpert.value) focusComposer()
+})
 watch(() => schedules.scope, () => {
   closeHistory()
   historyList.value = []

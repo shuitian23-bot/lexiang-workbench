@@ -1,4 +1,5 @@
-import { formatScheduleTime, nextOccurrence, type ScheduleRule } from './scheduleClock'
+import { runScheduleTrial, sameScope, type ScheduleTrial } from './scheduleTrial'
+import { nextOccurrence, type ScheduleRule } from './scheduleClock'
 
 export type TaskRun = { at: number; output: string }
 export type ScheduledTask = {
@@ -10,6 +11,7 @@ export type ScheduledTask = {
   nextAt: number | null
   cancelledAt?: number
   sample?: boolean
+  approvedTrial?: ScheduleTrial
   runs: TaskRun[]
 }
 
@@ -21,16 +23,11 @@ const RUN_LIMIT = 20
 
 // Each occurrence uses its own reporting date. This adapter has no network or business-write capability.
 function simulateRun(task: ScheduledTask, at: number): TaskRun {
-  const day = Math.floor((at + 8 * 3600000) / DAY)
-  const text = task.instruction
-  const date = formatScheduleTime(at - (/昨日|昨天|前一天/.test(text) ? DAY : 0)).slice(0, 10)
-  if (/提醒/.test(text)) return { at, output: text.replace(/^提醒我?/, '提醒 · ') }
-  if (/订单|销售|成交/.test(text)) {
-    const orders = 120 + day % 87
-    return { at, output: `${date} · 成交 ${orders} 单，成交金额 ${(orders * (1200 + day % 600) / 10000).toFixed(2)} 万元。` }
+  const run = runScheduleTrial(task.instruction, at)
+  if (task.approvedTrial && !sameScope(task.approvedTrial, run)) {
+    return { at, output: '数据或 Skill 范围已变化，本次未执行。请重新配置并确认。' }
   }
-  if (/线索/.test(text)) return { at, output: `${date} · 新增线索 ${35 + day % 21} 条，其中 ${day % 7 + 2} 条待跟进。` }
-  return { at, output: `${date} · 已模拟执行「${text}」。此演示仅记录任务内容和触发时间。` }
+  return { at, output: run.output }
 }
 
 export function createTask(id: string, instruction: string, rule: ScheduleRule, now: number): ScheduledTask {
@@ -86,6 +83,12 @@ function validRule(rule: ScheduleRule) {
   )
 }
 
+function validTrial(trial: ScheduleTrial) {
+  return trial && Number.isFinite(trial.at) && typeof trial.output === 'string'
+    && typeof trial.data === 'string' && typeof trial.dates === 'string' && typeof trial.period === 'string'
+    && Array.isArray(trial.skills) && trial.skills.every(skill => typeof skill === 'string')
+}
+
 export function readTasks(raw: string | null, now: number): ScheduledTask[] {
   if (raw == null) return sampleTasks(now)
   const tasks: ScheduledTask[] = JSON.parse(raw)
@@ -93,6 +96,7 @@ export function readTasks(raw: string | null, now: number): ScheduledTask[] {
     && typeof t.instruction === 'string' && typeof t.title === 'string' && validRule(t.rule)
     && Number.isFinite(t.createdAt) && (t.nextAt === null || Number.isFinite(t.nextAt))
     && (t.cancelledAt == null || (Number.isFinite(t.cancelledAt) && t.nextAt === null))
+    && (t.approvedTrial == null || validTrial(t.approvedTrial))
     && Array.isArray(t.runs) && t.runs.every(r => Number.isFinite(r.at) && typeof r.output === 'string'))
     || new Set(tasks.map(t => t.id)).size !== tasks.length) throw new Error('定时任务数据无法读取')
   return tasks

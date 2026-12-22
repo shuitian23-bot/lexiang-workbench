@@ -47,7 +47,6 @@
       @open-skill-manager="openSkillManagerPage"
       @open-permission-manager="openPermissionManagerPage"
       @open-usage-dashboard="openUsageDashboardPage"
-      @open-scheduled-tasks="openScheduledTasks"
       @open-poc-log="openPocAdjustmentLog"
       @open-onboarding="openOnboarding"
     />
@@ -126,8 +125,7 @@
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { storeToRefs } from 'pinia'
-import { useAIStore } from '@/stores/ai'
-import { useAppStore, MENU_TREE } from '@/stores/app'
+import { useAppStore } from '@/stores/app'
 import { STORAGE_KEYS } from '@/constants/storageKeys'
 import { pocLogServerRecords } from '@/data/pocLogServerRecords'
 import { allowPocSimulation, isPocWorkbench } from '@/config/runtimeMode'
@@ -164,6 +162,15 @@ const pocLogVisible = ref(false)
 const pocReleaseLedger = ref({ records: {} })
 
 const basePocLogRecords = [
+  {
+    time: '2026-12-22',
+    releaseKey: 'workbench-scheduled-tasks-20261214',
+    title: '我的定时任务',
+    changePoint: 'AI 助手侧栏和全屏均保留快捷入口。点击「我的定时任务」即可在对话中查看列表，按名称或编号查询结果、确认停用。',
+    detail: '说“把库存情况每天发给我”或“每周五帮我汇总订单”，助手会补问缺少的日期或时间。试运行会列出结果、数据范围和调用的 Skill，确认后才保存。调整计划或内容会重新试运行。「工作台配置」中的列表仍可查看执行记录。数据和 Skill 在当前浏览器模拟，不操作真实业务。',
+    deployTargets: [],
+    status: '各环境发布情况见发布记录'
+  },
   ...(allowPocSimulation && isPocWorkbench ? [{
     time: '2026-12-16',
     releaseKey: 'marketing-expert-v5-poc-20261216',
@@ -173,15 +180,6 @@ const basePocLogRecords = [
     deployTargets: [],
     status: '各环境发布情况见发布记录'
   }] : []),
-  {
-    time: '2026-12-14',
-    releaseKey: 'workbench-scheduled-tasks-20261214',
-    title: '我的定时任务',
-    changePoint: '从账号入口或 AI 助手查看个人定时任务、下次执行时间、执行记录和结果。',
-    detail: '向 AI 助手说明时间和任务内容即可创建，取消时由助手核对任务并等待文字确认。列表只读。任务按账号保存在当前浏览器，按北京时间模拟执行，不调用真实业务或通知服务。',
-    deployTargets: [],
-    status: '各环境发布情况见发布记录'
-  },
   {
     time: '2026-12-10',
     releaseKey: 'workbench-ui-1209-5-20261210',
@@ -1220,13 +1218,13 @@ let _boundEnter = null
 
 // ---- 判断分组是否有激活的子页 ----
 function isGroupActive(groupKey) {
-  const group = MENU_TREE[groupKey]
+  const group = filteredMenuTree.value[groupKey]
   return !!(group?.children && group.children[currentPageId.value])
 }
 
 // ---- 路由变化时自动展开当前分组 ----
 watch(currentPageId, (pageId) => {
-  for (const [key, group] of Object.entries(MENU_TREE)) {
+  for (const [key, group] of Object.entries(filteredMenuTree.value)) {
     if (group.children?.[pageId]) {
       openGroups.value = new Set([...openGroups.value, key])
       break
@@ -1274,6 +1272,7 @@ function toggleGroup(key) {
 function navigateTo(path, pageId) {
   closeUserMenu()
   closePeek()
+  if (pageId === 'agent.scheduledTasks') appStore.setActiveTempTab(null)
   // 记录静态页签
   appStore.ensureStaticTab(pageId)
   appStore.setActiveStaticTab(pageId)
@@ -1316,13 +1315,6 @@ function openSkillManagerPage() {
   appStore.ensureStaticTab('agent.skills')
   appStore.setActiveStaticTab('agent.skills')
   router.push('/agent/skills')
-}
-function openScheduledTasks() {
-  closeUserMenu()
-  useAIStore().setWorkspaceExpanded(false)
-  appStore.setActiveTempTab(null)
-  appStore.setActiveStaticTab('agent.scheduledTasks')
-  router.push('/agent/scheduled-tasks')
 }
 function openPermissionManagerPage() {
   closeUserMenu()
