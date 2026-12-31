@@ -163,6 +163,15 @@ const pocReleaseLedger = ref({ records: {} })
 
 const basePocLogRecords = [
   {
+    time: '2026-12-31',
+    releaseKey: 'usage-query-export-20261231',
+    title: '使用看板按日期下载 Query 明细',
+    changePoint: '平台管理员在数据概览中选好日期，即可下载该时段的 Query 明细。支持快捷周期和自定义日期。',
+    detail: 'CSV 按北京时间列出当前环境留存的工作台提问，条数可能与日报不同。个人视图不显示入口，演示环境仅导出模拟提问。',
+    deployTargets: [],
+    status: '各环境发布情况见发布记录'
+  },
+  {
     time: '2026-12-22',
     releaseKey: 'workbench-scheduled-tasks-20261214',
     title: '我的定时任务',

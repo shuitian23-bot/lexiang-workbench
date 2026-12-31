@@ -10,6 +10,7 @@ const { createWorkbenchResultContacts } = require('../core/workbench-result-cont
 
 const resultContacts = createWorkbenchResultContacts(db);
 router.use('/result-contacts', resultContacts.router);
+router.use('/usage-queries', require('../core/usage-query-export')(db));
 
 function suppliedToolResult(result) {
   return result != null && !result.error && result.ok !== false && result.success !== false && result.status !== 'unavailable';

@@ -13,6 +13,7 @@ import UsageDailyReportPanel from './usage/UsageDailyReportPanel.vue'
 import UsageCreatorContacts from './usage/UsageCreatorContacts.vue'
 import { USAGE_ANCHOR_DATE, getUsageReport, getUsageAnalysis } from '@/domain/usageDashboard.js'
 import { USAGE_DAILY_START_DATE, USAGE_DAILY_END_DATE } from '@/domain/usageDailyReport.js'
+import { useUsageQueryExport } from '@/composables/useUsageQueryExport'
 import { useUsageDashboardAccess } from '@/composables/useUsageDashboardAccess'
 import { RESULT_CONTACTS_UPDATED } from '@/services/resultContacts'
 
@@ -75,6 +76,10 @@ const dateError = computed(() => {
   if (startDate.value < rangeStart.value || endDate.value > rangeEnd.value) return `${source.value === 'daily' ? '日报' : '样例'}数据范围为 ${rangeStart.value} 至 ${rangeEnd.value}，请在此范围内选择。`
   return ''
 })
+const queryExportEligible = computed(() => canEnter.value && allowGlobal.value && !isPreview.value
+  && !accessLoading.value && tab.value === 'overview')
+const { enabled: showQueryExport, busy: exportingQueries, simulated, message: exportMessage, download: downloadQueries }
+  = useUsageQueryExport(queryExportEligible, source, startDate, endDate, dateError)
 const result = computed<{ report: UsageReport | null; error: string }>(() => {
   if (dateError.value || source.value === 'daily') return { report: null, error: '' }
   try {
@@ -160,13 +165,21 @@ onBeforeUnmount(stopListeningForSavedContacts)
               <div class="usage-quick-period" role="group" aria-label="快捷统计周期">
                 <button v-for="preset in presets" :key="preset.days" type="button" :class="{ selected: isPreset(preset.days) }" :aria-pressed="isPreset(preset.days)" @click="selectPeriod(preset.days)">{{ preset.label }}</button>
               </div>
-              <div class="usage-date-range" role="group" aria-label="自定义统计日期">
-                <FilterField label="起始日期" layout="inset"><input v-model="startDate" type="date" :min="rangeStart" :max="rangeEnd" aria-label="起始日期" :aria-invalid="!!dateError" :aria-describedby="dateError ? 'usage-date-error' : undefined" /></FilterField>
-                <span aria-hidden="true">至</span>
-                <FilterField label="截止日期" layout="inset"><input v-model="endDate" type="date" :min="rangeStart" :max="rangeEnd" aria-label="截止日期" :aria-invalid="!!dateError" :aria-describedby="dateError ? 'usage-date-error' : undefined" /></FilterField>
+              <div class="usage-date-actions">
+                <div class="usage-date-range" role="group" aria-label="自定义统计日期">
+                  <FilterField label="起始日期" layout="inset"><input v-model="startDate" type="date" :min="rangeStart" :max="rangeEnd" aria-label="起始日期" :aria-invalid="!!dateError" :aria-describedby="dateError ? 'usage-date-error' : undefined" /></FilterField>
+                  <span aria-hidden="true">至</span>
+                  <FilterField label="截止日期" layout="inset"><input v-model="endDate" type="date" :min="rangeStart" :max="rangeEnd" aria-label="截止日期" :aria-invalid="!!dateError" :aria-describedby="dateError ? 'usage-date-error' : undefined" /></FilterField>
+                </div>
+                <button v-if="showQueryExport" type="button" class="btn btn-secondary" :disabled="!!dateError || exportingQueries" :aria-busy="exportingQueries" aria-describedby="usage-query-hint" @click="downloadQueries">
+                  {{ exportingQueries ? '正在下载…' : '下载 Query 明细' }}
+                </button>
               </div>
             </div>
-            <p class="usage-period-hint">{{ source === 'daily' ? '日报快照' : '样例数据' }}截止 {{ rangeEnd }}，支持 {{ rangeStart }} 起的区间；快捷周期以数据截止日为准。</p>
+            <p class="usage-period-hint">{{ source === 'daily' ? '日报快照' : '样例数据' }}截止 {{ rangeEnd }}，支持 {{ rangeStart }} 起的区间；快捷周期以数据截止日为准。
+              <span v-if="showQueryExport" id="usage-query-hint">{{ simulated ? '仅下载模拟提问，不含真实会话。' : '明细仅含当前环境留存的工作台提问，条数可能与日报不同。' }}</span>
+              <span v-if="exportMessage" class="usage-export-message" role="status">{{ exportMessage }}</span>
+            </p>
           </section>
 
           <FeedbackState v-if="dateError" id="usage-date-error" state="error" title="请检查统计周期" :description="dateError" data-flow-role="notice">
@@ -220,7 +233,9 @@ onBeforeUnmount(stopListeningForSavedContacts)
 .usage-period-main { gap: var(--space-3, 12px) var(--space-6, 24px); }
 .usage-quick-period button { min-height: var(--control-height-sm, 32px); padding: var(--space-1, 4px) var(--space-3, 12px); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-text-secondary); font: inherit; cursor: pointer; white-space: nowrap; }
 .usage-quick-period button.selected { border-color: var(--color-primary-border); background: var(--color-primary-subtle); color: var(--color-primary); }
-.usage-date-range { display: grid; margin-inline-start: auto; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: var(--space-2, 8px); min-width: 0; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); }
+.usage-date-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2, 8px); min-width: 0; margin-inline-start: auto; }
+.usage-export-message { color: var(--color-text); margin-inline-start: var(--space-2, 8px); }
+.usage-date-range { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: var(--space-2, 8px); min-width: 0; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); }
 .usage-date-range:focus-within { border-color: var(--color-primary); box-shadow: var(--focus-ring); }
 .usage-date-range > span { color: var(--color-text-tertiary); }
 .usage-period-hint { margin: 0; color: var(--color-text-secondary); font-size: var(--text-xs, 12px); }
@@ -240,9 +255,17 @@ onBeforeUnmount(stopListeningForSavedContacts)
 .usage-definitions dt { color: var(--color-text); font-weight: 500; }
 .usage-definitions dd { margin: 0; line-height: 1.7; }
 @container (max-width: 719px) {
-  .usage-date-range { width: 100%; margin-inline-start: 0; }
+  .usage-date-actions { width: 100%; margin-inline-start: 0; }
+  .usage-date-range { flex: 1 1 280px; }
   .usage-skill-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .usage-skill-filters > :first-child { grid-column: 1 / -1; }
+}
+@container (max-width: 340px) {
+  .usage-date-range { grid-template-columns: 1fr; gap: 0; }
+  .usage-date-range > span { display: none; }
+  .usage-date-range :deep(.cs-filter-field) { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; padding-inline-start: var(--space-3, 12px); }
+  .usage-date-range :deep(.cs-filter-field__label) { position: static; width: auto; height: auto; clip-path: none; }
+  .usage-date-actions .btn { width: 100%; }
 }
 @container (max-width: 479px) {
   .usage-skill-filters { grid-template-columns: 1fr; }
